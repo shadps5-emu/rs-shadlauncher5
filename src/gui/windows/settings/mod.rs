@@ -84,10 +84,11 @@ impl SettingsWindow {
         self.general_window = GeneralWindow::new(state.config.audio.audio_backend);
     }
 
-    pub fn begin_custom_edit(&mut self, serial: &str, state: &State, config: Config) {
-        self.begin_edit(state);
+    pub fn begin_custom_edit(&mut self, serial: &str, launcher: &Launcher, config: Config) {
+        self.save_error = None;
         self.general_window = GeneralWindow::new(config.audio.audio_backend);
         self.draft.config = config;
+        self.draft.launcher = launcher.clone();
         self.custom_serial = Some(serial.to_owned());
         self.selected_tab = "General".into();
     }

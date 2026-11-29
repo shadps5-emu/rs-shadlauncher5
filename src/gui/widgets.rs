@@ -1,5 +1,5 @@
-use crate::app::State;
 use crate::config::emulator::Config;
+use crate::config::launcher::Launcher;
 use crate::gui::windows::settings::SettingsWindow;
 use crate::library::cache::LoadedTitle;
 use crate::library::title::Title;
@@ -68,7 +68,8 @@ impl RowWidget {
                     egui::Label::new(RichText::new("Unknown").italics())
                         .truncate()
                         .halign(egui::Align::LEFT)
-                        .selectable(false));
+                        .selectable(false),
+                );
             } else {
                 ui.add(
                     egui::Label::new(str)
@@ -134,8 +135,9 @@ impl RowWidget {
 
     pub fn dialog(
         ui: &mut Ui,
-        state: &State,
-        loaded_title: &LoadedTitle,
+        global_config: &Config,
+        launcher: &Launcher,
+        loaded_title: &mut LoadedTitle,
         custom_settings_window: &mut SettingsWindow,
     ) {
         ui.menu_button("Launch", |ui| {
@@ -163,7 +165,7 @@ impl RowWidget {
                 if ui.button("Configure Game-Specific settings").clicked() {
                     match Config::load_custom(serial) {
                         Ok(config) => {
-                            custom_settings_window.begin_custom_edit(serial, state, config);
+                            custom_settings_window.begin_custom_edit(serial, launcher, config);
                             custom_settings_window.open = true;
                             ui.close();
                         }
@@ -172,24 +174,22 @@ impl RowWidget {
                         }
                     }
                 }
-                // if ui.button("Delete Game-Specific settings").clicked() {
-                //     match Config::delete_custom(&loaded_title.title.serial) {
-                //         Ok(()) => {
-                //             // custom_config_serials.remove(&title.serial);
-                //             ui.ctx().request_repaint();
-                //             Ok(None)
-                //         }
-                //         Err(error) => {
-                //             eprintln!("Could not delete config: {error}");
-                //         }
-                //     }
-                // }
+                if ui.button("Delete Game-Specific settings").clicked() {
+                    match Config::delete_custom(&loaded_title.title.serial) {
+                        Ok(()) => {
+                            loaded_title.has_custom_config = false;
+                        }
+                        Err(error) => {
+                            eprintln!("Could not delete config: {error}");
+                        }
+                    }
+                }
             } else {
                 if ui
                     .button("Create Game-Specific config from Global settings")
                     .clicked()
                 {
-                    custom_settings_window.begin_custom_edit(serial, state, state.config.clone());
+                    custom_settings_window.begin_custom_edit(serial, launcher, global_config.clone());
                     custom_settings_window.open = true;
                     ui.close();
                 }
@@ -198,7 +198,7 @@ impl RowWidget {
                     .button("Create Game-Specific config from Default settings")
                     .clicked()
                 {
-                    custom_settings_window.begin_custom_edit(serial, state, Config::default());
+                    custom_settings_window.begin_custom_edit(serial, launcher, Config::default());
                     custom_settings_window.open = true;
                     ui.close();
                 }

@@ -6,7 +6,7 @@ use crate::library::attrac9::Player;
 use crate::library::cache::Db;
 use crate::library::sorting::Sorting;
 use eframe::egui;
-use eframe::egui::{RichText, Ui};
+use eframe::egui::Ui;
 use egui_extras::{Column, TableBuilder};
 
 #[derive(Default)]
@@ -98,17 +98,15 @@ impl Table {
                     }
                 })
                 .body(|body| {
-                    let titles = &state.loaded_titles;
-
                     body.rows(60.0, state.visible_indices.len(), |mut row| {
                         let index = state.visible_indices[row.index()];
-                        let loaded = &titles.loaded_titles[index];
+                        let loaded = &mut state.loaded_titles.loaded_titles[index];
                         let title = &loaded.title;
 
                         row.set_selected(self.selected == Some(index));
 
                         row.col(|ui| {
-                            RowWidget::icon(ui, &loaded);
+                            RowWidget::icon(ui, loaded);
                         });
                         row.col(|ui| {
                             RowWidget::label(ui, &title.name, loaded.has_custom_config);
@@ -145,19 +143,24 @@ impl Table {
                         });
 
                         row.response().context_menu(|ui| {
+                            let serial = &loaded.title.serial;
                             self.selected = Some(index);
-                            self.background = match load_background(&ctx, &title.serial) {
-                                Ok(background) => background,
-                                Err(error) => {
-                                    eprintln!("Failed to load background for {}: {error}", title.serial);
-                                    None
-                                }
-                            };
+                            self.background = load_background(&ctx, serial).unwrap_or_else(|error| {
+                                eprintln!("Failed to load background for {serial}: {error}");
+                                None
+                            });
                             ctx.request_repaint();
-                            RowWidget::dialog(ui, state, loaded, &mut self.custom_settings_window);
+                            RowWidget::dialog(
+                                ui,
+                                &state.config,
+                                &state.launcher,
+                                loaded,
+                                &mut self.custom_settings_window,
+                            );
                         });
 
                         if row.response().clicked() {
+                            let title = &loaded.title;
                             self.selected = Some(index);
                             self.background = match load_background(&ctx, &title.serial) {
                                 Ok(background) => background,
