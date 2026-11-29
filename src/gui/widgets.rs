@@ -4,29 +4,38 @@ use crate::gui::windows::settings::SettingsWindow;
 use crate::library::cache::LoadedTitle;
 use crate::library::title::Title;
 use eframe::egui;
-use eframe::egui::{Direction, Ui};
+use eframe::egui::{Direction, RichText, Ui};
 
 pub struct RowWidget;
 pub struct PanelWidget;
 
 impl RowWidget {
     pub fn icon(ui: &mut Ui, loaded_title: &LoadedTitle) {
-        if let Some(icon) = &loaded_title.icon {
-            ui.with_layout(
-                egui::Layout::centered_and_justified(Direction::LeftToRight)
-                    .with_main_align(egui::Align::Center),
-                |ui| {
+        let size = egui::Vec2::splat(55.0);
+        let corner_radius = 6;
+        ui.with_layout(
+            egui::Layout::centered_and_justified(Direction::LeftToRight).with_main_align(egui::Align::Center),
+            |ui| {
+                if let Some(icon) = &loaded_title.icon {
                     ui.add(
                         egui::Image::from_bytes(
                             format!("bytes://{}/icon.png", loaded_title.title.serial),
                             icon.clone(),
                         )
-                        .fit_to_exact_size(egui::vec2(55.0, 55.0))
-                        .corner_radius(6),
+                        .fit_to_exact_size(size)
+                        .corner_radius(corner_radius),
                     );
-                },
-            );
-        }
+                } else {
+                    let (rect, response) = ui.allocate_exact_size(size, egui::Sense::hover());
+                    ui.painter()
+                        .rect_filled(rect, corner_radius, ui.visuals().widgets.inactive.bg_fill);
+                    egui::Image::new(egui::include_image!("../assets/table/icon/questionmark.svg"))
+                        .tint(ui.visuals().text_color())
+                        .paint_at(ui, egui::Rect::from_center_size(rect.center(), egui::Vec2::splat(32.0)));
+                    response.on_hover_text("Icon unavailable");
+                }
+            },
+        );
     }
 
     pub fn compatibility(ui: &mut Ui, status: Option<&str>) {
@@ -54,17 +63,31 @@ impl RowWidget {
                 )
                 .on_hover_text("Game-specific settings");
             }
-            ui.add(
-                egui::Label::new(str)
-                    .truncate()
-                    .halign(egui::Align::LEFT)
-                    .selectable(false),
-            );
+            if str.is_empty() {
+                ui.add(
+                    egui::Label::new(RichText::new("Unknown").italics())
+                        .truncate()
+                        .halign(egui::Align::LEFT)
+                        .selectable(false));
+            } else {
+                ui.add(
+                    egui::Label::new(str)
+                        .truncate()
+                        .halign(egui::Align::LEFT)
+                        .selectable(false),
+                );
+            }
         });
     }
 
-    pub fn region(ui: &mut Ui, content_id: &str) {
-        let (region, flag) = match content_id.get(..2) {
+    pub fn region(ui: &mut Ui, title: &Title) {
+        let (region, flag) = match title.publisher_id.get(..2) {
+            None if title.publisher_id.is_empty() => {
+                ("System App", egui::include_image!("../assets/table/regions/wr.svg"))
+            }
+            _ if title.serial.starts_with("NPXS") => {
+                ("System App", egui::include_image!("../assets/table/regions/wr.svg"))
+            }
             Some("UP" | "UB" | "UT" | "US") => {
                 ("USA", egui::include_image!("../assets/table/regions/us.svg"))
             }

@@ -6,7 +6,7 @@ use crate::library::attrac9::Player;
 use crate::library::cache::Db;
 use crate::library::sorting::Sorting;
 use eframe::egui;
-use eframe::egui::Ui;
+use eframe::egui::{RichText, Ui};
 use egui_extras::{Column, TableBuilder};
 
 #[derive(Default)]
@@ -125,7 +125,7 @@ impl Table {
                             RowWidget::label(ui, &title.serial, false);
                         });
                         row.col(|ui| {
-                            RowWidget::region(ui, &title.publisher_id);
+                            RowWidget::region(ui, &title);
                         });
                         row.col(|ui| {
                             let text =
