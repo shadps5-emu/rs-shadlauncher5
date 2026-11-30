@@ -58,7 +58,8 @@ impl Sorting {
                 "icon" => a.icon.is_some().cmp(&b.icon.is_some()),
                 "name" => a.title.name.to_lowercase().cmp(&b.title.name.to_lowercase()),
                 "status" | "compatibility" | "compatibility_status" => {
-                    status_rank(a.compatibility.as_deref()).cmp(&status_rank(b.compatibility.as_deref()))
+                    status_rank(a.compatibility.status_label())
+                        .cmp(&status_rank(b.compatibility.status_label()))
                 }
                 "serial" => a.title.serial.cmp(&b.title.serial),
                 "region" => region_from_content_id(&a.title.publisher_id)
@@ -72,7 +73,7 @@ impl Sorting {
                         .unwrap_or_default()
                         .cmp(&b.map(|p| p.to_string_lossy().to_lowercase()).unwrap_or_default())
                 }
-                "milestone" => a.title.milestone.cmp(&b.title.milestone),
+                "milestone" => a.compatibility.milestone().cmp(&b.compatibility.milestone()),
                 _ => Ordering::Equal,
             };
             match self.order {
@@ -83,10 +84,10 @@ impl Sorting {
     }
 }
 
-fn status_rank(status: Option<&str>) -> usize {
+fn status_rank(status: &str) -> usize {
     ["Playable", "Ingame", "Menus", "Boots", "Nothing"]
         .iter()
-        .position(|known| status.is_some_and(|status| status.eq_ignore_ascii_case(known)))
+        .position(|known| status.eq_ignore_ascii_case(known))
         .unwrap_or(5)
 }
 

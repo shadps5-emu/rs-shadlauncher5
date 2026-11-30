@@ -38,8 +38,7 @@ impl RowWidget {
         );
     }
 
-    pub fn compatibility(ui: &mut Ui, status: Option<&str>) {
-        let status = status.filter(|status| !status.is_empty()).unwrap_or("Unknown");
+    pub fn compatibility(ui: &mut Ui, status: &str) {
         ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
             ui.add_space(8.0);
             let (rect, _) = ui.allocate_exact_size(egui::vec2(12.0, 12.0), egui::Sense::hover());
@@ -149,7 +148,9 @@ impl RowWidget {
         });
         ui.menu_button("Open Folder", |ui| {
             let _ = ui.button("Game Folder");
-            let _ = ui.button("Update folder");
+            if loaded_title.title.patch_path.is_some() {
+                let _ = ui.button("Patch folder");
+            }
             let _ = ui.button("Log Folder");
             ui.menu_button("Save Data folder", |ui| {
                 let _ = ui.button("Unimplemented user 1");
@@ -225,7 +226,11 @@ impl RowWidget {
             }
         });
         ui.menu_button("Delete", |ui| {
-            let _ = ui.button("TODO");
+            let _ = ui.button("Remove title from cache");
+            let _ = ui.button("Delete app folder");
+            if loaded_title.title.patch_path.is_some() {
+                let _ = ui.button("Delete patch folder");
+            }
         });
         ui.menu_button("Compatibility", |ui| {
             let _ = ui.button("TODO");

@@ -16,7 +16,6 @@ pub struct Title {
     pub patch_path: Option<PathBuf>,
     pub supports_vr: bool,
     pub supports_neo: bool,
-    pub milestone: Option<String>,
 }
 
 pub fn existing_file(path: PathBuf) -> Option<PathBuf> {

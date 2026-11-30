@@ -113,10 +113,14 @@ impl Table {
                         });
                         if state.launcher.show_compatibility {
                             row.col(|ui| {
-                                RowWidget::compatibility(ui, loaded.compatibility.as_deref());
+                                RowWidget::compatibility(ui, loaded.compatibility.status_label());
                             });
                             row.col(|ui| {
-                                RowWidget::label(ui, title.milestone.as_deref().unwrap_or("Unknown"), false);
+                                RowWidget::label(
+                                    ui,
+                                    loaded.compatibility.milestone().unwrap_or("Unknown"),
+                                    false,
+                                );
                             });
                         }
                         row.col(|ui| {
