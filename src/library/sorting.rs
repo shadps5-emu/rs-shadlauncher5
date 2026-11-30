@@ -58,8 +58,7 @@ impl Sorting {
                 "icon" => a.icon.is_some().cmp(&b.icon.is_some()),
                 "name" => a.title.name.to_lowercase().cmp(&b.title.name.to_lowercase()),
                 "status" | "compatibility" | "compatibility_status" => {
-                    status_rank(a.compatibility.status_label())
-                        .cmp(&status_rank(b.compatibility.status_label()))
+                    a.compatibility.status.cmp(&b.compatibility.status)
                 }
                 "serial" => a.title.serial.cmp(&b.title.serial),
                 "region" => region_from_content_id(&a.title.publisher_id)
@@ -82,13 +81,6 @@ impl Sorting {
             }
         });
     }
-}
-
-fn status_rank(status: &str) -> usize {
-    ["Playable", "Ingame", "Menus", "Boots", "Nothing"]
-        .iter()
-        .position(|known| status.eq_ignore_ascii_case(known))
-        .unwrap_or(5)
 }
 
 // Compare numeric components so 10.00 sorts after 9.00.

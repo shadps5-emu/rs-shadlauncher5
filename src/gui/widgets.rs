@@ -2,6 +2,7 @@ use crate::config::emulator::Config;
 use crate::config::launcher::Launcher;
 use crate::gui::windows::settings::SettingsWindow;
 use crate::library::cache::LoadedTitle;
+use crate::library::compatibility::{Compatibility, Status};
 use crate::library::title::Title;
 use eframe::egui;
 use eframe::egui::{Direction, RichText, Ui};
@@ -38,16 +39,12 @@ impl RowWidget {
         );
     }
 
-    pub fn compatibility(ui: &mut Ui, status: &str) {
+    pub fn compatibility(ui: &mut Ui, compatibility: &Compatibility) {
         ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
             ui.add_space(8.0);
             let (rect, _) = ui.allocate_exact_size(egui::vec2(12.0, 12.0), egui::Sense::hover());
-            ui.painter().circle_filled(
-                rect.center(),
-                5.0,
-                crate::library::compatibility::status_color(status),
-            );
-            ui.add(egui::Label::new(status).truncate().selectable(false));
+            ui.painter().circle_filled(rect.center(), 5.0, compatibility.color());
+            ui.add(egui::Label::new(compatibility.label()).truncate().selectable(false));
         });
     }
 
@@ -233,7 +230,11 @@ impl RowWidget {
             }
         });
         ui.menu_button("Compatibility", |ui| {
-            let _ = ui.button("TODO");
+            if loaded_title.compatibility.status == Status::Unknown { // in the future also check the log. If its a WIP version show dilaog promting to run on a release
+                let _ = ui.button("Submit a report");
+            } else {
+                let _ = ui.button("Update report");
+            }
         });
         ui.menu_button("ZAR compression", |ui| {
             let _ = ui.button("TODO");

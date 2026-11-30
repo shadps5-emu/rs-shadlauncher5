@@ -113,7 +113,7 @@ impl Table {
                         });
                         if state.launcher.show_compatibility {
                             row.col(|ui| {
-                                RowWidget::compatibility(ui, loaded.compatibility.status_label());
+                                RowWidget::compatibility(ui, &loaded.compatibility);
                             });
                             row.col(|ui| {
                                 RowWidget::label(

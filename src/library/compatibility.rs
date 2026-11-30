@@ -11,20 +11,50 @@ pub type Reports = BTreeMap<String, Compatibility>;
 
 #[derive(Clone, Debug, Default, Deserialize)]
 pub struct Compatibility {
-    pub status: String,
+    pub status: Status,
     pub version: String,
     pub issue_number: Option<String>,
 }
 
+#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Status {
+    #[serde(rename = "status-playable")]
+    Playable,
+    #[serde(rename = "status-ingame")]
+    Ingame,
+    #[serde(rename = "status-menus")]
+    Menus,
+    #[serde(rename = "status-boots")]
+    Boots,
+    #[serde(rename = "status-nothing")]
+    Nothing,
+    #[default]
+    #[serde(other)]
+    Unknown,
+}
+
 impl Compatibility {
-    pub fn status_label(&self) -> &'static str {
-        match self.status.as_str() {
-            "status-playable" => "Playable",
-            "status-ingame" => "Ingame",
-            "status-menus" => "Menus",
-            "status-boots" => "Boots",
-            "status-nothing" => "Nothing",
-            _ => "Unknown",
+    pub fn label(&self) -> &'static str {
+        match self.status {
+            Status::Playable => "Playable",
+            Status::Ingame => "Ingame",
+            Status::Menus => "Menus",
+            Status::Boots => "Boots",
+            Status::Nothing => "Nothing",
+            Status::Unknown => "Unknown",
+        }
+    }
+
+    pub fn color(&self) -> egui::Color32 {
+        use egui::Color32;
+
+        match self.status {
+            Status::Playable => Color32::from_rgb(0, 201, 81),
+            Status::Ingame => Color32::from_rgb(43, 127, 255),
+            Status::Menus => Color32::from_rgb(142, 81, 255),
+            Status::Boots => Color32::from_rgb(240, 177, 0),
+            Status::Nothing => Color32::from_rgb(251, 44, 54),
+            Status::Unknown => Color32::GRAY,
         }
     }
 
@@ -104,17 +134,6 @@ fn parse(bytes: &[u8], platform: &str) -> Result<Reports, String> {
         .into_iter()
         .filter_map(|(serial, mut platforms)| platforms.remove(platform).map(|report| (serial, report)))
         .collect())
-}
-
-pub fn status_color(status: &str) -> egui::Color32 {
-    match status {
-        "Playable" => egui::Color32::from_rgb(0, 201, 81),
-        "Ingame" => egui::Color32::from_rgb(43, 127, 255),
-        "Menus" => egui::Color32::from_rgb(142, 81, 255),
-        "Boots" => egui::Color32::from_rgb(240, 177, 0),
-        "Nothing" => egui::Color32::from_rgb(251, 44, 54),
-        _ => egui::Color32::GRAY,
-    }
 }
 
 pub fn apply(titles: &mut [LoadedTitle], reports: &Reports) {
