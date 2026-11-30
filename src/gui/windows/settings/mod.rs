@@ -97,10 +97,11 @@ impl SettingsWindow {
         self.selected_tab = tab.to_owned();
     }
 
-    fn save_current(&self) -> std::io::Result<()> {
+    fn save_current(&mut self, state: &State) -> std::io::Result<()> {
         match &self.custom_serial {
             Some(serial) => self.draft.config.save_custom(serial),
             None => {
+                self.draft.launcher.folders.clone_from(&state.launcher.folders);
                 self.draft.config.save()?;
                 self.draft.launcher.save()
             }
@@ -147,7 +148,7 @@ impl SettingsWindow {
                                     )
                                     .clicked()
                                 {
-                                    match self.save_current() {
+                                    match self.save_current(state) {
                                         Ok(()) => {
                                             saved = true;
                                             self.save_error = None;
@@ -180,7 +181,7 @@ impl SettingsWindow {
                                     ))
                                     .clicked()
                                 {
-                                    match self.save_current() {
+                                    match self.save_current(state) {
                                         Ok(()) => {
                                             saved = true;
                                             self.save_error = None;

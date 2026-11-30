@@ -23,7 +23,7 @@ pub struct Gui {
 impl Gui {
     pub fn show(&mut self, ui: &mut egui::Ui, state: &mut State) {
         self.menubar.show(ui, state);
-        if self.sidebar.show(ui) {
+        if self.sidebar.show(ui, &mut state.launcher) {
             state.visible_indices = self.sidebar.search(state);
             self.table.sort_titles(state);
         }
@@ -32,6 +32,10 @@ impl Gui {
             self.table.sort_titles(state);
         }
         self.footer.show(ui, state);
-        self.table.show(ui, state);
+        if self.table.show(ui, state) {
+            state.visible_indices = self.sidebar.search(state);
+            self.table.sort_titles(state);
+            ui.ctx().request_repaint();
+        }
     }
 }

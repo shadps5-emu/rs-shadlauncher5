@@ -19,7 +19,8 @@ pub struct Table {
 }
 
 impl Table {
-    pub fn show(&mut self, ui: &mut Ui, state: &mut State) {
+    pub fn show(&mut self, ui: &mut Ui, state: &mut State) -> bool {
+        let mut folders_changed = false;
         egui::CentralPanel::default().show(ui, |ui| {
             if state.loaded_titles.loaded_titles.is_empty() {
                 if !state
@@ -154,10 +155,10 @@ impl Table {
                                 None
                             });
                             ctx.request_repaint();
-                            RowWidget::dialog(
+                            folders_changed |= RowWidget::dialog(
                                 ui,
                                 &state.config,
-                                &state.launcher,
+                                &mut state.launcher,
                                 loaded,
                                 &mut self.custom_settings_window,
                             );
@@ -182,6 +183,7 @@ impl Table {
                 });
         });
         self.custom_settings_window.show(ui, state, true);
+        folders_changed
     }
 
     fn show_background(&self, ui: &mut Ui, state: &State) {

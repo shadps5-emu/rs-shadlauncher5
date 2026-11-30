@@ -43,8 +43,13 @@ impl RowWidget {
         ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
             ui.add_space(8.0);
             let (rect, _) = ui.allocate_exact_size(egui::vec2(12.0, 12.0), egui::Sense::hover());
-            ui.painter().circle_filled(rect.center(), 5.0, compatibility.color());
-            ui.add(egui::Label::new(compatibility.label()).truncate().selectable(false));
+            ui.painter()
+                .circle_filled(rect.center(), 5.0, compatibility.color());
+            ui.add(
+                egui::Label::new(compatibility.label())
+                    .truncate()
+                    .selectable(false),
+            );
         });
     }
 
@@ -132,10 +137,10 @@ impl RowWidget {
     pub fn dialog(
         ui: &mut Ui,
         global_config: &Config,
-        launcher: &Launcher,
+        launcher: &mut Launcher,
         loaded_title: &mut LoadedTitle,
         custom_settings_window: &mut SettingsWindow,
-    ) {
+    ) -> bool {
         ui.menu_button("Launch", |ui| {
             if loaded_title.has_custom_config {
                 let _ = ui.button("Launch with game specific configs (default)");
@@ -202,10 +207,19 @@ impl RowWidget {
                 }
             }
         });
-        let _ = ui.button("Add to favorites");
-        ui.menu_button("Add to folder", |ui| {
-            let _ = ui.button("TODO");
-        });
+        let serial = &loaded_title.title.serial;
+        let added = ui
+            .menu_button("Add to folder", |ui| folder_menu(ui, launcher, serial, false))
+            .inner
+            .unwrap_or(false);
+        let removed = launcher
+            .folders
+            .iter()
+            .any(|folder| folder.contains_title(serial))
+            && ui
+                .menu_button("Remove from folder", |ui| folder_menu(ui, launcher, serial, true))
+                .inner
+                .unwrap_or(false);
         let _ = ui.button("Cheats/Patches");
         let _ = ui.button("Trophy Viewer");
         ui.add_enabled(false, egui::Button::new("SFO Viewer"))
@@ -230,7 +244,8 @@ impl RowWidget {
             }
         });
         ui.menu_button("Compatibility", |ui| {
-            if loaded_title.compatibility.status == Status::Unknown { // in the future also check the log. If its a WIP version show dilaog promting to run on a release
+            if loaded_title.compatibility.status == Status::Unknown {
+                // in the future also check the log. If its a WIP version show dilaog promting to run on a release
                 let _ = ui.button("Submit a report");
             } else {
                 let _ = ui.button("Update report");
@@ -239,5 +254,52 @@ impl RowWidget {
         ui.menu_button("ZAR compression", |ui| {
             let _ = ui.button("TODO");
         });
+        added || removed
     }
+}
+
+fn folder_menu(ui: &mut Ui, launcher: &mut Launcher, serial: &str, remove: bool) -> bool {
+    ui.set_width(175.0);
+    if launcher.folders.is_empty() {
+        ui.add(egui::Label::new("Create a folder using New + in the sidebar.").wrap());
+        return false;
+    }
+
+    let error_id = ui.scope_id().with(("folder_save_error", serial, remove));
+    let mut selected_folder = None;
+    for (index, folder) in launcher.folders.iter().enumerate() {
+        let already_added = folder.contains_title(serial);
+        if remove && !already_added {
+            continue;
+        }
+        if ui
+            .add_enabled(remove || !already_added, egui::Button::new(&folder.name).truncate())
+            .on_disabled_hover_text("Already in this folder")
+            .clicked()
+        {
+            selected_folder = Some(index);
+        }
+    }
+
+    if let Some(index) = selected_folder {
+        let result = if remove {
+            launcher.remove_title_from_folder(index, serial)
+        } else {
+            launcher.add_title_to_folder(index, serial)
+        };
+        match result {
+            Ok(()) => {
+                ui.data_mut(|data| data.remove::<String>(error_id));
+                ui.close();
+                return true;
+            }
+            Err(error) => ui.data_mut(|data| {
+                data.insert_temp(error_id, format!("Could not save the folder: {error}"));
+            }),
+        }
+    }
+    if let Some(error) = ui.data(|data| data.get_temp::<String>(error_id)) {
+        ui.add(egui::Label::new(egui::RichText::new(error).color(ui.visuals().error_fg_color)).wrap());
+    }
+    false
 }
