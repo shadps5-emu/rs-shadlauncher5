@@ -46,12 +46,10 @@ impl VersionManager {
                 ui.add_space(8.0);
 
                 StripBuilder::new(ui)
-                    .size(Size::remainder().at_least(150.0)) // left: installed
-                    .size(Size::exact(12.0)) // gap
-                    .size(Size::exact(240.0)) // right: download
+                    .size(Size::remainder().at_least(150.0))
+                    .size(Size::exact(260.0))
                     .clip(true)
                     .horizontal(|mut strip| {
-                        // Left column
                         strip.cell(|ui| {
                             StripBuilder::new(ui)
                                 .size(Size::exact(22.0)) // label
@@ -60,7 +58,7 @@ impl VersionManager {
                                 .clip(true)
                                 .vertical(|mut strip| {
                                     strip.cell(|ui| {
-                                        ui.label("Installed");
+                                        ui.label(egui::RichText::new("Installed Versions directory").strong());
                                     });
                                     strip.cell(|ui| list_frame(ui, "installed_versions_list"));
                                     strip.cell(|ui| {
@@ -73,10 +71,6 @@ impl VersionManager {
                                     });
                                 });
                         });
-
-                        strip.empty(); // gap
-
-                        // Right column
                         strip.cell(|ui| {
                             StripBuilder::new(ui)
                                 .size(Size::exact(22.0)) // label
@@ -87,7 +81,7 @@ impl VersionManager {
                                 .clip(true)
                                 .vertical(|mut strip| {
                                     strip.cell(|ui| {
-                                        ui.label("Download");
+                                        ui.label(egui::RichText::new("Installed Versions directory").strong());
                                     });
                                     strip.cell(|ui| {
                                         full_width_button(ui, "Refresh List");
@@ -95,9 +89,8 @@ impl VersionManager {
                                     strip.cell(|ui| list_frame(ui, "download_versions_list"));
                                     strip.cell(|ui| {
                                         ui.add_space(6.0);
-                                        let (mut a, mut b) = (false, false);
-                                        ui.checkbox(&mut a, "Check for Pre-release updates at startup");
-                                        ui.checkbox(&mut b, "Always Show Changelog");
+                                        ui.checkbox(&mut state.launcher.check_for_updates, "Check for Pre-release updates at startup");
+                                        ui.checkbox(&mut state.launcher.show_change_log, "Always Show Changelog");
                                     });
                                     strip.cell(|ui| {
                                         ui.add_space(6.0);
