@@ -4,6 +4,7 @@ use crate::gui::game_log::{GameLog, StopAction};
 use crate::gui::menubar::settings::Settings;
 use crate::gui::table::Table;
 use crate::gui::windows::version_manager::VersionManager;
+use crate::versions::version_label;
 use eframe::egui;
 use eframe::egui::ImageSource;
 
@@ -170,7 +171,7 @@ fn playback_button(ui: &mut egui::Ui, enabled: bool, label: &str, image: ImageSo
 fn version_selector(ui: &mut egui::Ui, launcher: &mut Launcher, width: f32) {
     let versions = &launcher.versions.installed_version;
     let selected = launcher.versions.default_installation();
-    let name = selected.map_or("None", |version| version.name.as_str());
+    let name = selected.map_or("None", |version| version_label(&version.name));
     let mut choice = None;
     let response = ui
         .add_enabled_ui(versions.iter().any(|version| !version.default), |ui| {
@@ -184,7 +185,7 @@ fn version_selector(ui: &mut egui::Ui, launcher: &mut Launcher, width: f32) {
                         .enumerate()
                         .filter(|(_, version)| !version.default)
                     {
-                        if ui.selectable_label(false, &version.name).clicked() {
+                        if ui.selectable_label(false, version_label(&version.name)).clicked() {
                             choice = Some(index);
                             ui.close();
                         }
@@ -193,10 +194,8 @@ fn version_selector(ui: &mut egui::Ui, launcher: &mut Launcher, width: f32) {
                 .response
         })
         .inner;
-    if let Some(version) = selected {
-        response
-            .on_hover_text(&version.name)
-            .on_disabled_hover_text(&version.name);
+    if selected.is_some() {
+        response.on_hover_text(name).on_disabled_hover_text(name);
     } else if versions.is_empty() {
         response.on_disabled_hover_text("No installed version found");
     }
