@@ -1,19 +1,37 @@
+use crate::config::storage::user_directory;
 use serde::{Deserialize, Serialize};
+use std::{fs, io};
 
 #[derive(Debug, Default, Deserialize, Serialize)]
 pub struct Keys {
     #[serde(rename = "DebugRifKeyset")]
-    debug_rif_keyset: Keyset,
+    pub debug_rif_keyset: Keyset,
     #[serde(rename = "FakeKeyset")]
-    fake_keyset: Keyset,
+    pub fake_keyset: Keyset,
     #[serde(rename = "PkgDerivedKey3Keyset")]
-    pkg_derived_key3_keyset: Keyset,
+    pub pkg_derived_key3_keyset: Keyset,
     #[serde(rename = "TrophyKeySet")]
-    trophy_key_set: TrophyKeySet,
+    pub trophy_key_set: TrophyKeySet,
+    #[serde(default, rename = "hmac")]
+    pub hmac_key: String,
+}
+
+impl Keys {
+    pub fn load() -> Self {
+        let result = (|| -> io::Result<Self> {
+            let path = user_directory()?.join("keys.json");
+            serde_json::from_slice(&fs::read(path)?).map_err(io::Error::other)
+        })();
+
+        result.unwrap_or_else(|error| {
+            eprintln!("Failed to load configuration: {error}");
+            Self::default()
+        })
+    }
 }
 
 #[derive(Debug, Default, Deserialize, Serialize)]
-struct Keyset {
+pub struct Keyset {
     coefficient: String,
     exponent1: String,
     exponent2: String,
@@ -25,6 +43,6 @@ struct Keyset {
 }
 
 #[derive(Debug, Default, Deserialize, Serialize)]
-struct TrophyKeySet {
+pub struct TrophyKeySet {
     release_trophy_key: String,
 }
