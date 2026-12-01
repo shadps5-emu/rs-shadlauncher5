@@ -26,10 +26,10 @@ image = { version = "0.25.10", default-features = false, features = ["png"] }
 ureq = "3.5.2"
 ring = "0.17.14"
 octocrab = { version = "0.54.9", default-features = false, features = ["default-client", "follow-redirect", "rustls", "rustls-ring"] }
-tokio = { version = "1", features = ["net", "rt", "time"] }
-http-body-util = "0.1"
-tempfile = "3"
-zip = { version = "9.9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+tokio = { version = "1.54.1", features = ["net", "rt", "time"] }
+http-body-util = "0.1.5"
+tempfile = "3.27.0"
+zip = { version = "9.9.0", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2-metal = { version = "0.3.2", default-features = false, features = ["MTLDevice"] }
