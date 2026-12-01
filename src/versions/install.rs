@@ -60,7 +60,7 @@ impl PreparedInstall {
             .canonicalize()
             .map_err(|error| format!("Could not open the versions directory: {error}"))?;
         let path = directory.join(format!("shadps4-{tag}"));
-        check_destination(&path)?;
+        destination_exists(&path)?;
         let staging = tempfile::Builder::new()
             .prefix(".shadps4-install-")
             .tempdir_in(&directory)
@@ -108,29 +108,57 @@ impl PreparedInstall {
     }
 
     pub fn finish(self, save: impl FnOnce(InstalledVersion) -> io::Result<()>) -> Result<(), String> {
-        let path = &self.record.path;
-        check_destination(path)?;
-        let staged_build = self.staging.path().join("build");
-        fs::rename(&staged_build, path)
-            .map_err(|error| format!("Could not install to {}: {error}", path.display()))?;
-
-        if let Err(error) = save(self.record.clone()) {
-            if let Err(rollback) = fs::rename(path, &staged_build) {
-                return Err(format!(
-                    "Could not save the installation: {error}. The build remains at {}: {rollback}",
-                    path.display()
-                ));
-            }
-            return Err(format!("Could not save the installation: {error}"));
+        let Self { staging, record } = self;
+        let path = record.path.clone();
+        let staged_build = staging.path().join("build");
+        let previous_build = staging.path().join("previous");
+        let reinstalling = destination_exists(&path)?;
+        if reinstalling {
+            fs::rename(&path, &previous_build).map_err(|error| {
+                format!("Could not move the previous installation at {}: {error}", path.display())
+            })?;
         }
-        Ok(())
+
+        let failure = match fs::rename(&staged_build, &path) {
+            Ok(()) => match save(record) {
+                Ok(()) => return Ok(()),
+                Err(error) => {
+                    if let Err(rollback) = fs::rename(&path, &staged_build) {
+                        let mut message = format!(
+                            "Could not save the installation: {error}. The new build remains at {}: {rollback}",
+                            path.display()
+                        );
+                        if reinstalling {
+                            let _ = staging.keep();
+                            message.push_str(&format!(
+                                " The previous build is at {}.",
+                                previous_build.display()
+                            ));
+                        }
+                        return Err(message);
+                    }
+                    format!("Could not save the installation: {error}")
+                }
+            },
+            Err(error) => format!("Could not install to {}: {error}", path.display()),
+        };
+
+        if reinstalling && let Err(rollback) = fs::rename(&previous_build, &path) {
+            let _ = staging.keep();
+            return Err(format!(
+                "{failure}. Could not restore the previous build from {}: {rollback}",
+                previous_build.display()
+            ));
+        }
+        Err(failure)
     }
 }
 
-fn check_destination(path: &Path) -> Result<(), String> {
+fn destination_exists(path: &Path) -> Result<bool, String> {
     match path.symlink_metadata() {
-        Ok(_) => Err(format!("An installation already exists at {}.", path.display())),
-        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
+        Ok(metadata) if metadata.is_dir() => Ok(true),
+        Ok(_) => Err(format!("The installation path {} is not a directory.", path.display())),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(false),
         Err(error) => Err(format!("Could not check {}: {error}", path.display())),
     }
 }
