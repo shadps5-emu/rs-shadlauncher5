@@ -36,6 +36,9 @@ impl Table {
 
     pub(super) fn show(&mut self, ui: &mut Ui, state: &mut State, game_log: &mut GameLog) -> bool {
         let mut folders_changed = false;
+        if !state.launcher.play_background_music {
+            self.sound.stop();
+        }
         egui::CentralPanel::default().show(ui, |ui| {
             if state.loaded_titles.loaded_titles.is_empty() {
                 if !state
@@ -54,11 +57,6 @@ impl Table {
             } else if state.visible_indices.is_empty() {
                 ui.label("No titles match your search or filter. Clear the search or select All.");
                 return;
-            }
-            if !state.launcher.play_background_music {
-                if self.sound.active {
-                    self.sound.stop();
-                }
             }
             self.show_background(ui, state);
             table_visuals(ui);
@@ -162,14 +160,31 @@ impl Table {
                             }
                         });
 
-                        row.response().context_menu(|ui| {
-                            let serial = &loaded.title.serial;
-                            self.selected = Some(serial.clone());
-                            self.background = load_background(&ctx, serial).unwrap_or_else(|error| {
-                                eprintln!("Failed to load background for {serial}: {error}");
-                                None
-                            });
+                        let response = row.response();
+                        let launch = response.double_clicked();
+                        if response.clicked() || response.secondary_clicked() || launch {
+                            let title = &loaded.title;
+                            let selection_changed = self.selected.as_deref() != Some(&title.serial);
+                            if selection_changed {
+                                self.selected = Some(title.serial.clone());
+                                self.background =
+                                    load_background(&ctx, &title.serial).unwrap_or_else(|error| {
+                                        eprintln!("Failed to load background for {}: {error}", title.serial);
+                                        None
+                                    });
+                            }
                             ctx.request_repaint();
+                            if launch {
+                                self.sound.stop();
+                                game_log.launch(title, &state.launcher.versions);
+                            } else if state.launcher.play_background_music
+                                && !game_log.is_running()
+                                && (selection_changed || !self.sound.active)
+                            {
+                                self.sound.play(title, state.launcher.background_music_volume);
+                            }
+                        }
+                        response.context_menu(|ui| {
                             folders_changed |= RowWidget::dialog(
                                 ui,
                                 &state.config,
@@ -178,27 +193,6 @@ impl Table {
                                 &mut self.custom_settings_window,
                             );
                         });
-
-                        let response = row.response();
-                        let launch = response.double_clicked();
-                        if response.clicked() || launch {
-                            let title = &loaded.title;
-                            self.selected = Some(title.serial.clone());
-                            self.background = match load_background(&ctx, &title.serial) {
-                                Ok(background) => background,
-                                Err(error) => {
-                                    eprintln!("Failed to load background for {}: {error}", title.serial);
-                                    None
-                                }
-                            };
-                            ctx.request_repaint();
-                            if launch {
-                                self.sound.stop();
-                                game_log.launch(title, &state.launcher.versions);
-                            } else if state.launcher.play_background_music && !game_log.is_running() {
-                                self.sound.play(title, state.launcher.background_music_volume);
-                            }
-                        }
                     });
                 });
         });
