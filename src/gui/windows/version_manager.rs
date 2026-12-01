@@ -1,18 +1,51 @@
 use crate::app::State;
+use crate::config::launcher::Launcher;
+use crate::gui::windows::progress::{self, Progress};
+use crate::versions::{InstallProgress, InstalledVersion, PreparedInstall, Versions, version_label};
 use eframe::egui;
-use egui_extras::{Size, StripBuilder};
+use egui_extras::{Column, Size, StripBuilder, TableBuilder};
+use std::sync::mpsc::{self, Receiver, TryRecvError};
 
 #[derive(Default)]
 pub struct VersionManager {
     pub open: bool,
+    refresh: Option<Receiver<Result<Vec<String>, String>>>,
+    refresh_error: Option<String>,
+    selected_download: Option<String>,
+    install: Option<InstallJob>,
+    install_error: Option<String>,
+    default_error: Option<String>,
+}
+
+struct InstallJob {
+    tag: String,
+    receiver: Receiver<InstallEvent>,
+    progress: Progress,
+}
+
+enum InstallEvent {
+    Progress(InstallProgress),
+    Finished(Result<PreparedInstall, String>),
 }
 
 impl VersionManager {
     pub fn show(&mut self, ui: &mut egui::Ui, state: &mut State) {
-        if !self.open {
-            return;
+        self.finish_refresh(&mut state.launcher);
+        self.finish_install(ui.ctx(), &mut state.launcher);
+        if self.open {
+            self.show_manager(ui, state);
         }
+        if let Some(job) = &self.install {
+            progress::show(ui.ctx(), &job.progress);
+        }
+    }
 
+    fn show_manager(&mut self, ui: &mut egui::Ui, state: &mut State) {
+        let mut refresh_clicked = false;
+        let refreshing = self.refresh.is_some();
+        let mut install_clicked = None;
+        let mut default_clicked = None;
+        let installing = self.install.is_some();
         egui::Window::new("Version Manager")
             .id(egui::Id::unique("version_manager"))
             .open(&mut self.open)
@@ -24,7 +57,7 @@ impl VersionManager {
                     ui.horizontal(|ui| {
                         let mut path = state.launcher.version_path.to_string_lossy().into_owned();
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            if ui.button("Browse").clicked() {
+                            if ui.add_enabled(!installing, egui::Button::new("Browse")).clicked() {
                                 if let Some(folder) = rfd::FileDialog::new().pick_folder() {
                                     path = folder.to_string_lossy().into_owned();
                                     state.launcher.version_path = folder;
@@ -58,9 +91,19 @@ impl VersionManager {
                                 .clip(true)
                                 .vertical(|mut strip| {
                                     strip.cell(|ui| {
-                                        ui.label(egui::RichText::new("Installed Versions directory").strong());
+                                        ui.label(egui::RichText::new("Installed Versions").strong());
                                     });
-                                    strip.cell(|ui| list_frame(ui, "installed_versions_list"));
+                                    strip.cell(|ui| {
+                                        list_frame(ui, |ui| {
+                                            if let Some(error) = &self.default_error {
+                                                ui.colored_label(ui.visuals().error_fg_color, error);
+                                            }
+                                            default_clicked = installed_versions(
+                                                ui,
+                                                &state.launcher.versions.installed_version,
+                                            );
+                                        })
+                                    });
                                     strip.cell(|ui| {
                                         ui.add_space(6.0);
                                         ui.columns(3, |columns| {
@@ -81,16 +124,45 @@ impl VersionManager {
                                 .clip(true)
                                 .vertical(|mut strip| {
                                     strip.cell(|ui| {
-                                        ui.label(egui::RichText::new("Installed Versions directory").strong());
+                                        ui.label(egui::RichText::new("Download").strong());
                                     });
                                     strip.cell(|ui| {
-                                        full_width_button(ui, "Refresh List");
+                                        refresh_clicked = ui
+                                            .add_enabled_ui(!refreshing, |ui| {
+                                                full_width_button(
+                                                    ui,
+                                                    if refreshing { "Refreshing" } else { "Refresh List" },
+                                                )
+                                            })
+                                            .inner
+                                            .clicked();
                                     });
-                                    strip.cell(|ui| list_frame(ui, "download_versions_list"));
+                                    strip.cell(|ui| {
+                                        list_frame(ui, |ui| {
+                                            if let Some(error) = &self.install_error {
+                                                ui.colored_label(ui.visuals().error_fg_color, error);
+                                            }
+                                            if let Some(error) = &self.refresh_error {
+                                                ui.colored_label(ui.visuals().error_fg_color, error);
+                                            }
+                                            install_clicked = download_versions(
+                                                ui,
+                                                &state.launcher.versions.cache,
+                                                &mut self.selected_download,
+                                                !installing,
+                                            );
+                                        });
+                                    });
                                     strip.cell(|ui| {
                                         ui.add_space(6.0);
-                                        ui.checkbox(&mut state.launcher.check_for_updates, "Check for Pre-release updates at startup");
-                                        ui.checkbox(&mut state.launcher.show_change_log, "Always Show Changelog");
+                                        ui.checkbox(
+                                            &mut state.launcher.check_for_updates,
+                                            "Check for Pre-release updates at startup",
+                                        );
+                                        ui.checkbox(
+                                            &mut state.launcher.show_change_log,
+                                            "Always Show Changelog",
+                                        );
                                     });
                                     strip.cell(|ui| {
                                         ui.add_space(6.0);
@@ -100,21 +172,238 @@ impl VersionManager {
                         });
                     });
             });
+        if refresh_clicked {
+            self.start_refresh(ui.ctx());
+        }
+        if let Some(index) = default_clicked {
+            self.default_error = state
+                .launcher
+                .set_default_version(index)
+                .err()
+                .map(|error| format!("Could not save the default version: {error}"));
+            ui.ctx().request_repaint();
+        }
+        if let Some(tag) = install_clicked {
+            self.start_install(ui.ctx(), tag, state.launcher.version_path.clone());
+        }
+    }
+
+    fn start_install(&mut self, ctx: &egui::Context, tag: String, directory: std::path::PathBuf) {
+        self.install_error = None;
+        let (sender, receiver) = mpsc::channel();
+        let worker_ctx = ctx.clone();
+        let worker_tag = tag.clone();
+        match std::thread::Builder::new()
+            .name("shadps4-install".into())
+            .spawn(move || {
+                let result = PreparedInstall::download(worker_tag, &directory, |progress| {
+                    let _ = sender.send(InstallEvent::Progress(progress));
+                    worker_ctx.request_repaint();
+                });
+                let _ = sender.send(InstallEvent::Finished(result));
+                worker_ctx.request_repaint();
+            }) {
+            Ok(_) => {
+                self.install = Some(InstallJob {
+                    progress: Progress {
+                        title: "Installing shadPS4".into(),
+                        fraction: None,
+                        message: format!("Preparing {}…", version_label(&tag)),
+                    },
+                    tag,
+                    receiver,
+                });
+            }
+            Err(error) => self.install_error = Some(format!("Could not start the installation: {error}")),
+        }
+        ctx.request_repaint();
+    }
+
+    fn finish_install(&mut self, ctx: &egui::Context, launcher: &mut Launcher) {
+        let Some(job) = &mut self.install else { return };
+        let result = loop {
+            match job.receiver.try_recv() {
+                Ok(InstallEvent::Progress(progress)) => job.update_progress(progress),
+                Ok(InstallEvent::Finished(result)) => break result,
+                Err(TryRecvError::Empty) => return,
+                Err(TryRecvError::Disconnected) => {
+                    break Err("The installation stopped before completing. Try again.".into());
+                }
+            }
+        };
+        self.install = None;
+        self.install_error = result
+            .and_then(|install| install.finish(|version| launcher.save_installed_version(version)))
+            .err();
+        ctx.request_repaint();
+    }
+
+    fn start_refresh(&mut self, ctx: &egui::Context) {
+        self.refresh_error = None;
+        let (sender, receiver) = mpsc::channel();
+        let worker_ctx = ctx.clone();
+        match std::thread::Builder::new()
+            .name("version-list-refresh".into())
+            .spawn(move || {
+                let _ = sender.send(Versions::fetch());
+                worker_ctx.request_repaint();
+            }) {
+            Ok(_) => self.refresh = Some(receiver),
+            Err(error) => self.refresh_error = Some(format!("Could not start the refresh: {error}")),
+        }
+        ctx.request_repaint();
+    }
+
+    fn finish_refresh(&mut self, launcher: &mut Launcher) {
+        let Some(receiver) = &self.refresh else { return };
+        let result = match receiver.try_recv() {
+            Ok(result) => result,
+            Err(TryRecvError::Empty) => return,
+            Err(TryRecvError::Disconnected) => {
+                Err("The refresh stopped before completing. Try again.".into())
+            }
+        };
+        self.refresh = None;
+        self.refresh_error = result
+            .and_then(|tags| {
+                let original = std::mem::replace(&mut launcher.versions.cache, tags);
+                if let Err(error) = launcher.save() {
+                    launcher.versions.cache = original;
+                    return Err(format!("Could not save the release list: {error}"));
+                }
+                Ok(())
+            })
+            .err();
     }
 }
 
-fn list_frame(ui: &mut egui::Ui, id: &str) {
-    let frame = egui::Frame::group(ui.style()).fill(ui.visuals().extreme_bg_color);
-    let inner_size = ui.available_size() - frame.total_margin().sum();
+impl InstallJob {
+    fn update_progress(&mut self, progress: InstallProgress) {
+        let version = version_label(&self.tag);
+        match progress {
+            InstallProgress::Downloading { received, total } => {
+                const MIB: f64 = 1024.0 * 1024.0;
+                self.progress.fraction = Some(received as f32 / total as f32);
+                self.progress.message = format!(
+                    "Downloading {version} · {:.1} / {:.1} MiB",
+                    received as f64 / MIB,
+                    total as f64 / MIB
+                );
+            }
+            InstallProgress::Extracting => {
+                self.progress.fraction = None;
+                self.progress.message = format!("Extracting {version}…");
+            }
+        }
+    }
+}
 
+fn list_frame(ui: &mut egui::Ui, contents: impl FnOnce(&mut egui::Ui)) {
+    let frame = egui::Frame::group(ui.style()).fill(ui.visuals().extreme_bg_color);
+    let inner_size = (ui.available_size() - frame.total_margin().sum()).max(egui::Vec2::ZERO);
     frame.show(ui, |ui| {
         ui.set_min_size(inner_size);
         ui.set_max_size(inner_size);
-        egui::ScrollArea::vertical()
-            .id_salt(id)
-            .auto_shrink(false)
-            .show(ui, |_ui| {});
+        contents(ui);
     });
+}
+
+fn installed_versions(ui: &mut egui::Ui, versions: &[InstalledVersion]) -> Option<usize> {
+    let default_width = 48.0;
+    let width = (ui.available_width() - default_width).max(0.0);
+    let mut choice = None;
+    version_table(ui, "installed_versions_list")
+        .column(Column::exact(default_width).clip(true))
+        .column(Column::exact(width * 0.17).clip(true))
+        .column(Column::exact(width * 0.27).clip(true))
+        .column(Column::exact(width * 0.17).clip(true))
+        .column(Column::exact(width * 0.15).clip(true))
+        .column(Column::remainder().clip(true))
+        .header(22.0, |mut row| {
+            for label in ["Default", "Name", "Codename", "Version Type", "Date", "Path"] {
+                row.col(|ui| {
+                    ui.add(
+                        egui::Label::new(egui::RichText::new(label).strong())
+                            .truncate()
+                            .selectable(false),
+                    );
+                });
+            }
+        })
+        .body(|body| {
+            body.rows(22.0, versions.len(), |mut row| {
+                let index = row.index();
+                let version = &versions[index];
+                row.col(|ui| {
+                    let mut checked = version.default;
+                    let response =
+                        ui.add_enabled(!version.default, egui::Checkbox::without_text(&mut checked));
+                    response.widget_info(|| {
+                        egui::WidgetInfo::selected(
+                            egui::Role::CheckBox,
+                            !version.default,
+                            version.default,
+                            format!("Set {} as default", version.name),
+                        )
+                    });
+                    if response.changed() {
+                        choice = Some(index);
+                    }
+                });
+                row.col(|ui| version_cell(ui, version_label(&version.name), &version.name));
+                for value in [&version.codename, &version.version_type, &version.date] {
+                    row.col(|ui| version_cell(ui, value, value));
+                }
+                let path = version.path.to_string_lossy();
+                row.col(|ui| version_cell(ui, &path, &path));
+            });
+        });
+    choice
+}
+
+fn download_versions(
+    ui: &mut egui::Ui,
+    tags: &[String],
+    selected: &mut Option<String>,
+    can_install: bool,
+) -> Option<String> {
+    let mut install = None;
+    version_table(ui, "download_versions_list")
+        .sense(egui::Sense::click())
+        .column(Column::remainder().clip(true))
+        .header(22.0, |mut row| {
+            row.col(|ui| {
+                ui.strong("Version");
+            });
+        })
+        .body(|body| {
+            body.rows(22.0, tags.len(), |mut row| {
+                let tag = &tags[row.index()];
+                row.set_selected(selected.as_deref() == Some(tag.as_str()));
+                row.col(|ui| version_cell(ui, version_label(tag), tag));
+                let response = row.response();
+                if response.clicked() {
+                    selected.replace(tag.clone());
+                }
+                if can_install && response.double_clicked() {
+                    install = Some(tag.clone());
+                }
+            });
+        });
+    install
+}
+
+fn version_table<'a>(ui: &'a mut egui::Ui, id: &str) -> TableBuilder<'a> {
+    TableBuilder::new(ui)
+        .id_salt(id)
+        .striped(true)
+        .cell_layout(egui::Layout::left_to_right(egui::Align::Center))
+        .auto_shrink(false)
+}
+
+fn version_cell(ui: &mut egui::Ui, label: &str, hover: &str) {
+    ui.add(egui::Label::new(label).truncate().selectable(false))
+        .on_hover_text(hover);
 }
 
 fn full_width_button(ui: &mut egui::Ui, text: &str) -> egui::Response {

@@ -102,6 +102,7 @@ impl SettingsWindow {
             Some(serial) => self.draft.config.save_custom(serial),
             None => {
                 self.draft.launcher.folders.clone_from(&state.launcher.folders);
+                self.draft.launcher.versions.clone_from(&state.launcher.versions);
                 self.draft.config.save()?;
                 self.draft.launcher.save()
             }

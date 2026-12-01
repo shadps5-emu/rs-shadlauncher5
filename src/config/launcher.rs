@@ -1,9 +1,13 @@
 use crate::config::storage::user_directory;
 use crate::launcher::update::Channel;
 use crate::library::folders::Folder;
+use crate::versions::{InstalledVersion, Versions};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
-use std::{fs, io};
+use std::{
+    fs,
+    io::{self, Write},
+};
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(default)]
@@ -23,6 +27,7 @@ pub struct Launcher {
     pub localization: u32,
     pub theme: u32,
     pub folders: Vec<Folder>,
+    pub versions: Versions,
 }
 
 impl Launcher {
@@ -63,11 +68,35 @@ impl Launcher {
         Ok(())
     }
 
+    pub fn save_installed_version(&mut self, version: InstalledVersion) -> io::Result<()> {
+        self.save_version_change(|versions| versions.add_installation(version))
+    }
+
+    pub fn set_default_version(&mut self, index: usize) -> io::Result<()> {
+        if index >= self.versions.installed_version.len() {
+            return Err(io::Error::new(io::ErrorKind::NotFound, "Installed version no longer exists"));
+        }
+        self.save_version_change(|versions| versions.set_default(index))
+    }
+
+    fn save_version_change(&mut self, change: impl FnOnce(&mut Versions)) -> io::Result<()> {
+        let previous = self.versions.installed_version.clone();
+        change(&mut self.versions);
+        if let Err(error) = self.save() {
+            self.versions.installed_version = previous;
+            return Err(error);
+        }
+        Ok(())
+    }
+
     pub fn save(&self) -> io::Result<()> {
         let directory = user_directory()?;
         fs::create_dir_all(&directory)?;
         let bytes = serde_json::to_vec_pretty(self).map_err(io::Error::other)?;
-        fs::write(directory.join("launcher.json"), bytes)
+        let mut file = tempfile::NamedTempFile::new_in(&directory)?;
+        file.write_all(&bytes)?;
+        file.persist(directory.join("launcher.json"))?;
+        Ok(())
     }
 
     pub fn load() -> Self {
@@ -101,6 +130,7 @@ impl Default for Launcher {
             localization: 1, // English US
             theme: 1,        // Dark
             folders: Vec::new(),
+            versions: Versions::default(),
         }
     }
 }

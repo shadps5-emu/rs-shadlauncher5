@@ -9,8 +9,8 @@ pub struct Progress {
 
 pub fn show(ctx: &egui::Context, progress: &Progress) {
     egui::Window::new(progress.title.clone())
-        .id(egui::Id::unique("library_progress"))
-        .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
+        .default_pos(ctx.content_rect().center())
+        .pivot(egui::Align2::CENTER_CENTER)
         .collapsible(false)
         .resizable(false)
         .default_width(360.0)

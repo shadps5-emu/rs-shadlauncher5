@@ -1,4 +1,5 @@
 use crate::app::State;
+use crate::config::launcher::Launcher;
 use crate::gui::menubar::settings::Settings;
 use crate::gui::windows::version_manager::VersionManager;
 use eframe::egui;
@@ -84,16 +85,7 @@ impl Toolbar {
                         |ui| {
                             ui.spacing_mut().item_spacing.y = gap;
 
-                            ui.add_enabled_ui(false, |ui| {
-                                egui::ComboBox::from_id_salt("installed_versions")
-                                    .width(width)
-                                    .selected_text("None")
-                                    .show_ui(ui, |ui| {
-                                        ui.label("No versions installed");
-                                    })
-                                    .response
-                                    .on_disabled_hover_text("No installed version found");
-                            });
+                            version_selector(ui, &mut state.launcher, width);
 
                             if ui
                                 .add_sized([width, control_height], egui::Button::new(label))
@@ -122,6 +114,48 @@ impl Toolbar {
         } else {
             false
         }
+    }
+}
+
+fn version_selector(ui: &mut egui::Ui, launcher: &mut Launcher, width: f32) {
+    let versions = &launcher.versions.installed_version;
+    let selected = launcher.versions.default_installation();
+    let name = selected.map_or("None", |version| version.name.as_str());
+    let mut choice = None;
+    let response = ui
+        .add_enabled_ui(versions.iter().any(|version| !version.default), |ui| {
+            egui::ComboBox::from_id_salt("installed_versions")
+                .width(width)
+                .truncate()
+                .selected_text(name)
+                .show_ui(ui, |ui| {
+                    for (index, version) in versions
+                        .iter()
+                        .enumerate()
+                        .filter(|(_, version)| !version.default)
+                    {
+                        if ui.selectable_label(false, &version.name).clicked() {
+                            choice = Some(index);
+                            ui.close();
+                        }
+                    }
+                })
+                .response
+        })
+        .inner;
+    if let Some(version) = selected {
+        response
+            .on_hover_text(&version.name)
+            .on_disabled_hover_text(&version.name);
+    } else if versions.is_empty() {
+        response.on_disabled_hover_text("No installed version found");
+    }
+
+    if let Some(index) = choice {
+        if let Err(error) = launcher.set_default_version(index) {
+            eprintln!("Could not save the default version: {error}");
+        }
+        ui.ctx().request_repaint();
     }
 }
 
