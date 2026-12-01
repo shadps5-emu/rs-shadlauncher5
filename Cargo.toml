@@ -15,6 +15,7 @@ eframe = { version = "0.38.0", default-features = false, features = [
 egui_extras = { version = "0.38.0", default-features = false, features = ["svg", "image", "file"] }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
+semver = "1.0.28"
 alto = "3.0.4"
 rfd = "0.18.0"
 sdl3 = { version = "0.23.0", features = ["build-from-source-static"] }

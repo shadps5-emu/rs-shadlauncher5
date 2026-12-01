@@ -1,5 +1,5 @@
-use crate::config::launcher::Launcher;
-use crate::launcher::update::{self, Channel, Download, Update};
+use crate::gui::windows::changelog;
+use crate::launcher::update::{self, CheckResult, Download, Update};
 use eframe::egui;
 use std::sync::{
     Arc,
@@ -17,7 +17,7 @@ enum Phase {
 }
 
 enum Event {
-    Checked(Result<Option<Update>, String>),
+    Checked(Result<CheckResult, String>),
     Progress(f32),
     Downloaded(Result<Download, String>),
     Installed(Result<(), String>),
@@ -30,10 +30,10 @@ pub struct UpdateWindow {
     receiver: Option<Receiver<Event>>,
     cancel: Arc<AtomicBool>,
     update: Option<Arc<Update>>,
+    notice: Option<&'static str>,
     progress: f32,
     error: Option<String>,
     silent: bool,
-    pub channel: Channel,
 }
 
 impl UpdateWindow {
@@ -52,9 +52,9 @@ impl UpdateWindow {
             return;
         }
         self.update = None;
-        let channel = self.channel;
+        self.notice = None;
         self.spawn(ctx, Phase::Checking, move |sender, ctx, cancel| {
-            let result = update::check(channel, &cancel);
+            let result = update::check(&cancel);
             let _ = sender.send(Event::Checked(result));
             ctx.request_repaint();
         });
@@ -101,11 +101,17 @@ impl UpdateWindow {
                     self.receiver = None;
                     self.phase = Phase::Idle;
                     match result {
-                        Ok(Some(update)) => {
-                            self.open = !self.silent || update.newer;
-                            self.update = Some(Arc::new(update));
+                        Ok(CheckResult::Available(update)) => {
+                            self.open = true;
+                            self.update = Some(Arc::from(update));
                         }
-                        Ok(None) => {
+                        Ok(CheckResult::UpToDate) => {
+                            self.notice = Some("You’re already on the latest launcher release.");
+                            self.open = !self.silent;
+                        }
+                        Ok(CheckResult::ReleaseOnly) => {
+                            self.notice =
+                                Some("The launcher updater is only available on published stable releases.");
                             self.open = !self.silent;
                         }
                         Err(error) => self.fail(error),
@@ -145,9 +151,13 @@ impl UpdateWindow {
         }
     }
 
-    pub fn show(&mut self, ui: &mut egui::Ui, launcher: &mut Launcher) {
+    pub fn show(&mut self, ui: &mut egui::Ui) {
         self.poll(ui.ctx());
         if !self.open {
+            return;
+        }
+        if let Some(notice) = self.notice {
+            show_notice(ui.ctx(), &mut self.open, notice);
             return;
         }
         let installing = self.phase == Phase::Installing;
@@ -158,109 +168,84 @@ impl UpdateWindow {
         let mut download = false;
         let mut retry = false;
         let mut cancel = false;
-        let previous_channel = self.channel;
         let mut window = egui::Window::new("Update Launcher")
-            .default_width(560.0)
-            .max_width(680.0)
-            .resizable(false)
+            .auto_sized()
+            .default_size(egui::vec2(560.0, 0.0))
+            .max_width(560.0)
             .collapsible(false);
         if !installing {
             window = window.open(&mut open);
         }
         window.show(ui.ctx(), |ui| {
-            ui.horizontal(|ui| {
-                ui.heading("Launcher update");
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    ui.add_enabled_ui(matches!(self.phase, Phase::Idle | Phase::Checking), |ui| {
-                        egui::ComboBox::from_id_salt("launcher_update_channel")
-                            .selected_text(self.channel.label())
-                            .show_ui(ui, |ui| {
-                                ui.selectable_value(&mut self.channel, Channel::Release, "Release");
-                                ui.selectable_value(&mut self.channel, Channel::PreRelease, "Pre-release");
-                            });
-                    });
-                });
-            });
-            ui.add_space(6.0);
-            egui::Grid::new("launcher_update_versions").spacing([16.0, 6.0]).show(ui, |ui| {
-                ui.label("Current commit");
-                ui.monospace(update::short_commit(update::CURRENT_COMMIT))
-                    .on_hover_text(update::CURRENT_COMMIT);
-                ui.label(update::CURRENT_DATE.get(..10).unwrap_or("Unknown date"));
-                ui.end_row();
-                if let Some(update) = &self.update {
-                    ui.label("Selected commit");
-                    ui.hyperlink_to(update::short_commit(&update.commit), format!(
-                        "https://github.com/thethunderturner/rs-shadlauncher4/commit/{}", update.commit
-                    )).on_hover_text(&update.commit);
-                    ui.label(update.date.get(..10).unwrap_or(&update.date));
-                    ui.end_row();
-                }
-            });
-            ui.add_space(6.0);
             if let Some(update) = &self.update {
-                ui.strong(&update.version);
-                ui.label(&update.message);
-                ui.label(egui::RichText::new(format!("Tag: {}", update.tag)).weak());
-                if !update.commits.is_empty() {
-                    ui.separator();
-                    ui.strong("Changes");
-                    egui::ScrollArea::vertical().id_salt("launcher_update_commits")
-                        .max_height(200.0).auto_shrink([false, true]).show(ui, |ui| {
-                            for commit in &update.commits {
-                                ui.push_id(&commit.sha, |ui| {
-                                    ui.horizontal_top(|ui| {
-                                        ui.hyperlink_to(update::short_commit(&commit.sha), format!(
-                                            "https://github.com/thethunderturner/rs-shadlauncher4/commit/{}", commit.sha
-                                        ));
-                                        ui.add(egui::Label::new(commit.commit.message.lines().next().unwrap_or("No commit message")).wrap())
-                                            .on_hover_text(&commit.commit.message);
-                                    });
-                                });
-                            }
+                egui::Grid::new("launcher_update_versions")
+                    .spacing([16.0, 6.0])
+                    .show(ui, |ui| {
+                        ui.label("Current:");
+                        changelog::commit_link(ui, update::REPOSITORY, update::CURRENT_COMMIT);
+                        ui.label(update::CURRENT_VERSION);
+                        ui.label(update::CURRENT_DATE.get(..10).unwrap_or("Unknown date"));
+                        ui.end_row();
+
+                        ui.label("Latest:");
+                        changelog::commit_link(ui, update::REPOSITORY, &update.commit);
+                        ui.hyperlink_to(&update.version, &update.release_url);
+                        ui.label(if update.date.is_empty() {
+                            "Unknown date"
+                        } else {
+                            &update.date
                         });
-                }
-                if let Some(error) = &update.changelog_error {
+                        ui.end_row();
+                    });
+                ui.add_space(8.0);
+                changelog::show(ui, update::REPOSITORY, update.pull_requests.as_deref());
+                if let Some(error) = &update.install_error {
                     ui.add(egui::Label::new(error).wrap());
+                } else {
+                    ui.label("The launcher will restart after updating.");
                 }
-                if update.available {
-                    if let Some(error) = &update.install_error {
-                        ui.add(egui::Label::new(error).wrap());
-                    } else {
-                        ui.label("The launcher will restart after updating.");
-                    }
-                }
-            }
-            if self.phase == Phase::Idle && self.update.is_none() && self.error.is_none() {
-                ui.label(match self.channel {
-                    Channel::Release => "No releases have been published yet. You can select Pre-release to check development builds.",
-                    Channel::PreRelease => "No pre-releases have been published yet.",
-                });
             }
             match self.phase {
-                Phase::Checking => { ui.horizontal(|ui| { ui.spinner(); ui.label("Checking for updates…"); }); }
-                Phase::Downloading => { ui.add(egui::ProgressBar::new(self.progress).show_percentage().text("Downloading update")); }
-                Phase::Installing => { ui.horizontal(|ui| { ui.spinner(); ui.label("Preparing installation and restart…"); }); }
+                Phase::Checking => {
+                    ui.horizontal(|ui| {
+                        ui.spinner();
+                        ui.label("Checking for updates…");
+                    });
+                }
+                Phase::Downloading => {
+                    ui.add(
+                        egui::ProgressBar::new(self.progress)
+                            .show_percentage()
+                            .text("Downloading update"),
+                    );
+                }
+                Phase::Installing => {
+                    ui.horizontal(|ui| {
+                        ui.spinner();
+                        ui.label("Preparing installation and restart…");
+                    });
+                }
                 Phase::Idle => {}
             }
             if let Some(error) = &self.error {
-                ui.add(egui::Label::new(egui::RichText::new(error).color(ui.visuals().error_fg_color)).wrap());
+                ui.add(
+                    egui::Label::new(egui::RichText::new(error).color(ui.visuals().error_fg_color)).wrap(),
+                );
             }
             ui.add_space(4.0);
             ui.separator();
-            egui::Panel::bottom("footer").show(ui, |ui| {
-                ui.horizontal(|ui| {
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Max), |ui| {
-                        let can_update = self.channel == previous_channel && self.phase == Phase::Idle && self.update.as_ref()
-                            .is_some_and(|update| update.available && update.install_error.is_none());
-                        if self.error.is_some() {
-                            retry = ui.button("Retry").clicked();
-                        } else {
-                            download = ui.add_enabled(can_update, egui::Button::new("Update")).clicked();
-                        }
-                        cancel = ui.add_enabled(!installing, egui::Button::new("Cancel")).clicked();
-                    });
-                });
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
+                let can_update = self.phase == Phase::Idle
+                    && self
+                        .update
+                        .as_ref()
+                        .is_some_and(|update| update.install_error.is_none());
+                if self.error.is_some() {
+                    retry = ui.button("Retry").clicked();
+                } else if self.update.is_some() {
+                    download = ui.add_enabled(can_update, egui::Button::new("Update")).clicked();
+                }
+                cancel = ui.add_enabled(!installing, egui::Button::new("Cancel")).clicked();
             });
         });
         if !installing && (cancel || !open || ui.ctx().input(|input| input.key_pressed(egui::Key::Escape))) {
@@ -268,15 +253,6 @@ impl UpdateWindow {
             self.receiver = None;
             self.phase = Phase::Idle;
             self.open = false;
-        } else if self.channel != previous_channel {
-            // Discard the previous request so its result cannot replace this channel's result.
-            self.cancel.store(true, Ordering::Relaxed);
-            self.receiver = None;
-            launcher.update_channel = self.channel;
-            self.start(ui.ctx());
-            if let Err(error) = launcher.save() {
-                self.error = Some(format!("Could not save update channel: {error}"));
-            }
         } else if retry {
             self.start(ui.ctx());
         } else if download {
@@ -293,6 +269,27 @@ impl UpdateWindow {
                 });
             }
         }
+    }
+}
+
+fn show_notice(ctx: &egui::Context, open: &mut bool, notice: &str) {
+    let mut close = false;
+    egui::Window::new("Launcher Update")
+        .id(egui::Id::unique("launcher_update_notice"))
+        .open(open)
+        .collapsible(false)
+        .auto_sized()
+        .default_width(420.0)
+        .max_width(420.0)
+        .show(ctx, |ui| {
+            ui.add(egui::Label::new(notice).wrap());
+            ui.add_space(8.0);
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
+                close = ui.button("OK").clicked();
+            });
+        });
+    if close || ctx.input(|input| input.key_pressed(egui::Key::Escape)) {
+        *open = false;
     }
 }
 

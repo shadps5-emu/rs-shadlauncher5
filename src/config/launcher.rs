@@ -1,5 +1,4 @@
 use crate::config::storage::user_directory;
-use crate::launcher::update::Channel;
 use crate::library::folders::Folder;
 use crate::versions::{InstalledVersion, Versions};
 use serde::{Deserialize, Serialize};
@@ -19,7 +18,6 @@ pub struct Launcher {
     pub show_compatibility: bool,
     pub check_compatibility_at_startup: bool,
     pub check_for_updates: bool,
-    pub update_channel: Channel,
     pub show_change_log: bool,
     pub home_tab: String,
     pub version_path: PathBuf,
@@ -122,7 +120,6 @@ impl Default for Launcher {
             show_compatibility: false,
             check_compatibility_at_startup: false,
             check_for_updates: false,
-            update_channel: Channel::default(),
             show_change_log: false,
             home_tab: "General".to_owned(),
             version_path: user_directory().unwrap().join("versions"),

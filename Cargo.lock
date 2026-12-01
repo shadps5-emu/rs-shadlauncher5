@@ -3143,6 +3143,7 @@ dependencies = [
  "rusqlite",
  "sdl3",
  "sdl3-sys",
+ "semver",
  "serde",
  "serde_json",
  "tempfile",

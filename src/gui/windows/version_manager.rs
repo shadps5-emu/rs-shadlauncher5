@@ -1,8 +1,9 @@
 use crate::app::State;
 use crate::config::launcher::Launcher;
+use crate::gui::windows::changelog;
 use crate::gui::windows::progress::{self, Progress};
 use crate::versions::pre_release::{self, Comparison};
-use crate::versions::{InstallProgress, InstalledVersion, PreparedInstall, Versions, version_label};
+use crate::versions::{InstallProgress, InstalledVersion, PreparedInstall, SHADPS4, Versions, version_label};
 use eframe::egui;
 use egui_extras::{Column, Size, StripBuilder, TableBuilder};
 use octocrab::models::commits::GithubCommitStatus;
@@ -403,7 +404,7 @@ fn show_pre_release_comparison(ui: &mut egui::Ui, comparison: &Comparison) {
             ("Latest pre-release", &comparison.latest),
         ] {
             ui.label(label);
-            commit_link(ui, sha);
+            changelog::commit_link(ui, SHADPS4, sha);
             ui.end_row();
         }
     });
@@ -413,46 +414,7 @@ fn show_pre_release_comparison(ui: &mut egui::Ui, comparison: &Comparison) {
 
     ui.separator();
     ui.strong("Merged pull requests");
-    match &comparison.pull_requests {
-        Ok(pulls) => {
-            egui::Frame::new()
-                .fill(egui::Color32::from_gray(24))
-                .stroke(egui::Stroke::new(1.0, egui::Color32::from_gray(62)))
-                .corner_radius(4.0)
-                .inner_margin(8.0)
-                .show(ui, |ui| {
-                    ui.visuals_mut().override_text_color = Some(egui::Color32::from_gray(225));
-                    ui.visuals_mut().hyperlink_color = egui::Color32::from_rgb(100, 181, 255);
-                    egui::ScrollArea::vertical()
-                        .max_height(240.0)
-                        .auto_shrink([false, true])
-                        .show(ui, |ui| {
-                            if pulls.is_empty() {
-                                ui.label("No pull requests were merged between these commits.");
-                            }
-                            for pull in pulls {
-                                ui.horizontal_top(|ui| {
-                                    commit_link(ui, &pull.merge_commit);
-                                    ui.hyperlink_to(format!("#{}", pull.number), pull.url());
-                                    ui.add(egui::Label::new(&pull.title).wrap());
-                                });
-                            }
-                        });
-                });
-        }
-        Err(error) => {
-            ui.colored_label(ui.visuals().error_fg_color, error);
-        }
-    }
-}
-
-fn commit_link(ui: &mut egui::Ui, sha: &str) {
-    ui.hyperlink_to(
-        egui::RichText::new(sha.get(..7).unwrap_or(sha))
-            .monospace()
-            .color(ui.visuals().hyperlink_color),
-        pre_release::commit_url(sha),
-    );
+    changelog::show(ui, SHADPS4, comparison.pull_requests.as_deref());
 }
 
 impl InstallJob {

@@ -1,5 +1,7 @@
+use crate::github::{self, MergedPullRequest, Repository};
+use octocrab::models::repos::Asset;
 use ring::digest;
-use serde::{Deserialize, Serialize, de::DeserializeOwned};
+use semver::Version;
 use std::fs::{self, File, OpenOptions};
 use std::io::{Read, Write};
 use std::path::PathBuf;
@@ -9,78 +11,27 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 pub const CURRENT_COMMIT: &str = env!("LAUNCHER_COMMIT");
 pub const CURRENT_DATE: &str = env!("LAUNCHER_COMMIT_DATE");
-const API: &str = "https://api.github.com/repos/thethunderturner/rs-shadlauncher4";
+pub const CURRENT_VERSION: &str = concat!("v", env!("CARGO_PKG_VERSION"));
+pub const REPOSITORY: Repository = Repository {
+    owner: "thethunderturner",
+    name: "rs-shadlauncher4",
+};
 const DOWNLOAD_PREFIX: &str = "https://github.com/thethunderturner/rs-shadlauncher4/releases/download/";
 
-#[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
-#[serde(rename_all = "snake_case")]
-pub enum Channel {
-    #[default]
-    Release,
-    PreRelease,
-}
-
-impl Channel {
-    pub fn label(self) -> &'static str {
-        match self {
-            Self::Release => "Release",
-            Self::PreRelease => "Pre-release",
-        }
-    }
+pub enum CheckResult {
+    UpToDate,
+    ReleaseOnly,
+    Available(Box<Update>),
 }
 
 pub struct Update {
     pub commit: String,
     pub date: String,
-    pub tag: String,
+    pub release_url: String,
     pub version: String,
-    pub commits: Vec<Commit>,
-    pub available: bool,
-    pub newer: bool,
-    pub message: String,
-    pub changelog_error: Option<String>,
+    pub pull_requests: Result<Vec<MergedPullRequest>, String>,
     pub install_error: Option<String>,
-    asset: Asset,
-}
-
-#[derive(Deserialize)]
-pub struct Commit {
-    pub sha: String,
-    pub commit: CommitDetails,
-}
-
-#[derive(Deserialize)]
-pub struct CommitDetails {
-    pub message: String,
-}
-
-#[derive(Deserialize)]
-struct Release {
-    tag_name: String,
-    name: Option<String>,
-    published_at: String,
-    draft: bool,
-    prerelease: bool,
-    assets: Vec<Asset>,
-}
-
-#[derive(Deserialize)]
-struct Asset {
-    name: String,
-    browser_download_url: String,
-    size: u64,
-    digest: Option<String>,
-}
-
-#[derive(Deserialize)]
-struct Comparison {
-    status: String,
-    total_commits: usize,
-    commits: Vec<Commit>,
-}
-
-pub fn short_commit(commit: &str) -> &str {
-    commit.get(..7).unwrap_or(commit)
+    asset: Option<Asset>,
 }
 
 fn cancelled(cancel: &AtomicBool) -> Result<(), String> {
@@ -100,57 +51,6 @@ fn agent(timeout: u64) -> ureq::Agent {
         .new_agent()
 }
 
-fn get<T: DeserializeOwned>(agent: &ureq::Agent, path: &str, cancel: &AtomicBool) -> Result<T, String> {
-    get_optional(agent, path, cancel)?
-        .ok_or_else(|| "The requested release or commit was not found on GitHub.".into())
-}
-
-fn get_optional<T: DeserializeOwned>(
-    agent: &ureq::Agent,
-    path: &str,
-    cancel: &AtomicBool,
-) -> Result<Option<T>, String> {
-    cancelled(cancel)?;
-    let response = agent
-        .get(&format!("{API}/{path}"))
-        .header("User-Agent", "rs-shadLauncher4")
-        .header("Accept", "application/vnd.github+json")
-        .call();
-    if matches!(&response, Err(ureq::Error::StatusCode(404))) {
-        cancelled(cancel)?;
-        return Ok(None);
-    }
-    let mut response = response.map_err(|error| match error {
-        ureq::Error::StatusCode(403 | 429) => {
-            "GitHub refused the request or its API rate limit was reached. Try again later.".into()
-        }
-        error => format!("Could not check GitHub: {error}"),
-    })?;
-    let bytes = response
-        .body_mut()
-        .with_config()
-        .limit(16 * 1024 * 1024)
-        .read_to_vec()
-        .map_err(|error| format!("Could not read GitHub response: {error}"))?;
-    cancelled(cancel)?;
-    serde_json::from_slice(&bytes)
-        .map(Some)
-        .map_err(|error| format!("Invalid GitHub response: {error}"))
-}
-
-fn encode_segment(value: &str) -> String {
-    value
-        .bytes()
-        .map(|byte| {
-            if byte.is_ascii_alphanumeric() || b"-_.~".contains(&byte) {
-                (byte as char).to_string()
-            } else {
-                format!("%{byte:02X}")
-            }
-        })
-        .collect()
-}
-
 fn asset_name() -> Result<&'static str, String> {
     match (std::env::consts::OS, std::env::consts::ARCH) {
         ("linux", "x86_64") => Ok("rs-shadLauncher4-linux-x86_64.AppImage"),
@@ -160,121 +60,97 @@ fn asset_name() -> Result<&'static str, String> {
     }
 }
 
-fn latest_release(
-    agent: &ureq::Agent,
-    channel: Channel,
-    cancel: &AtomicBool,
-) -> Result<Option<Release>, String> {
-    if channel == Channel::Release {
-        let release: Option<Release> = get_optional(agent, "releases/latest", cancel)?;
-        return Ok(release.filter(|release| !release.draft && !release.prerelease));
-    }
-    // GitHub's /latest endpoint excludes pre-releases. Walk the release list
-    // until we find the newest published pre-release, ignoring stable releases.
-    for page in 1.. {
-        let releases: Vec<Release> = get(agent, &format!("releases?per_page=100&page={page}"), cancel)?;
-        let count = releases.len();
-        if let Some(release) = releases
-            .into_iter()
-            .find(|release| !release.draft && release.prerelease)
-        {
-            return Ok(Some(release));
-        }
-        if count < 100 {
-            return Ok(None);
-        }
-    }
-    unreachable!()
+pub fn check(cancel: &AtomicBool) -> Result<CheckResult, String> {
+    cancelled(cancel)?;
+    github::github_runtime()?.block_on(async {
+        let client = github::github_client()?;
+        tokio::time::timeout(Duration::from_secs(90), check_release(&client, cancel))
+            .await
+            .map_err(|_| "Checking for launcher updates timed out. Try again.".to_owned())?
+    })
 }
 
-pub fn check(channel: Channel, cancel: &AtomicBool) -> Result<Option<Update>, String> {
-    let name = asset_name()?;
-    let agent = agent(60);
-    let Some(release) = latest_release(&agent, channel, cancel)? else {
-        return Ok(None);
-    };
-    let asset = release
-        .assets
-        .into_iter()
-        .find(|asset| asset.name.eq_ignore_ascii_case(name))
-        .ok_or("The latest release has no download for this platform. Its build may still be uploading.")?;
-    // Resolve the tag, not target_commitish (which can be a moving branch).
-    let latest: Commit = get(&agent, &format!("commits/{}", encode_segment(&release.tag_name)), cancel)?;
-    if latest.sha.len() != 40 || !latest.sha.bytes().all(|byte| byte.is_ascii_hexdigit()) {
-        return Err("GitHub returned an invalid release commit.".into());
+async fn check_release(client: &octocrab::Octocrab, cancel: &AtomicBool) -> Result<CheckResult, String> {
+    let installed_version = Version::parse(env!("CARGO_PKG_VERSION"))
+        .map_err(|error| format!("Invalid launcher version: {error}"))?;
+    if CURRENT_COMMIT == "unknown" || !installed_version.pre.is_empty() {
+        return Ok(CheckResult::ReleaseOnly);
     }
-    let mut update = Update {
-        available: latest.sha != CURRENT_COMMIT,
-        newer: false,
-        commit: latest.sha,
-        date: release.published_at,
-        version: release
-            .name
-            .filter(|name| !name.trim().is_empty())
-            .unwrap_or_else(|| release.tag_name.clone()),
-        tag: release.tag_name,
-        commits: Vec::new(),
-        message: format!("The latest {} is available to download.", channel.label().to_lowercase()),
-        changelog_error: None,
-        install_error: installation_target().err(),
-        asset,
-    };
-    if !update.available {
-        update.message = "You are already running this version.".into();
-        return Ok(Some(update));
-    }
-    if CURRENT_COMMIT == "unknown" {
-        update.changelog_error =
-            Some("This build has no commit information, so its changes cannot be compared.".into());
-        return Ok(Some(update));
-    }
-    let comparison: Result<(), String> = (|| {
-        let mut page = 1;
-        loop {
-            let comparison: Comparison = get_optional(
-                &agent,
-                &format!("compare/{CURRENT_COMMIT}...{}?per_page=100&page={page}", update.commit),
-                cancel,
-            )?.ok_or_else(|| format!(
-                "GitHub cannot compare your build ({}) with {}. Your commit may not be published, or the histories may be unrelated. You can still download the selected version.",
-                short_commit(CURRENT_COMMIT), update.version
-            ))?;
-            match comparison.status.as_str() {
-                "identical" => {
-                    update.available = false;
-                    update.message = "You are already running this version.".into();
-                    break;
-                }
-                "behind" => {
-                    update.message = "The selected version is older than your current build. Updating will switch to this version.".into();
-                    break;
-                }
-                "diverged" => {
-                    update.message = "This version has a different history from your build. Updating will switch to the selected version.".into();
-                }
-                "ahead" => {
-                    update.newer = true;
-                }
-                _ => return Err("GitHub returned an unknown comparison status.".into()),
-            }
-            let count = comparison.commits.len();
-            update.commits.extend(comparison.commits);
-            if update.commits.len() >= comparison.total_commits {
-                break;
-            }
-            if count == 0 {
-                return Err("GitHub returned an incomplete changelog. Try again.".into());
-            }
-            page += 1;
+
+    let repo = client.repos(REPOSITORY.owner, REPOSITORY.name);
+    let releases = repo.releases();
+    let installed = match releases.get_by_tag(CURRENT_VERSION).await {
+        Ok(release) if !release.draft && !release.prerelease => release,
+        Ok(_) => return Ok(CheckResult::ReleaseOnly),
+        Err(error) if github::is_not_found(&error) => return Ok(CheckResult::ReleaseOnly),
+        Err(error) => {
+            return Err(format!(
+                "Could not verify the installed launcher release: {}",
+                github::error_message(&error)
+            ));
         }
-        Ok(())
-    })();
-    if let Err(error) = comparison {
-        cancelled(cancel)?;
-        update.changelog_error = Some(error);
+    };
+    let installed_commit = github::resolve_commit(client, REPOSITORY, &installed.tag_name).await?;
+    cancelled(cancel)?;
+    if installed_commit != CURRENT_COMMIT {
+        return Ok(CheckResult::ReleaseOnly);
     }
-    update.commits.reverse();
-    Ok(Some(update))
+
+    let release = match releases.get_latest().await {
+        Ok(release) if !release.draft && !release.prerelease => release,
+        Ok(_) => return Ok(CheckResult::UpToDate),
+        Err(error) if github::is_not_found(&error) => return Ok(CheckResult::UpToDate),
+        Err(error) => {
+            return Err(format!(
+                "Could not fetch the latest launcher release: {}",
+                github::error_message(&error)
+            ));
+        }
+    };
+    let version =
+        Version::parse(release.tag_name.strip_prefix('v').unwrap_or(&release.tag_name)).map_err(|error| {
+            format!("Could not read the latest release version ({}): {error}", release.tag_name)
+        })?;
+    if !version.pre.is_empty() || !version.cmp_precedence(&installed_version).is_gt() {
+        return Ok(CheckResult::UpToDate);
+    }
+
+    let commit = github::resolve_commit(client, REPOSITORY, &release.tag_name).await?;
+    cancelled(cancel)?;
+    let asset = if release.assets.is_empty() {
+        Err("This release has no binary downloads attached on GitHub.".into())
+    } else {
+        asset_name().and_then(|name| {
+            release
+                .assets
+                .into_iter()
+                .find(|asset| asset.name.eq_ignore_ascii_case(name))
+                .ok_or_else(|| format!("This release has no download for this platform. Expected {name}."))
+        })
+    };
+    let (asset, install_error) = match asset {
+        Ok(asset) => (Some(asset), installation_target().err()),
+        Err(error) => (None, Some(error)),
+    };
+    let comparison = github::compare(client, REPOSITORY, &installed_commit, &commit).await;
+    cancelled(cancel)?;
+    let pull_requests = comparison
+        .map_err(|error| format!("Could not compare release commits: {}", github::error_message(&error)))
+        .and_then(|comparison| comparison.pull_requests);
+
+    Ok(CheckResult::Available(Box::new(Update {
+        commit,
+        date: release
+            .published_at
+            .or(release.created_at)
+            .map(|date| date.format("%Y-%m-%d").to_string())
+            .unwrap_or_default(),
+        release_url: release.html_url.to_string(),
+        version: format!("v{version}"),
+        pull_requests,
+        install_error,
+        asset,
+    })))
 }
 
 fn installation_target() -> Result<PathBuf, String> {
@@ -308,19 +184,24 @@ pub fn download(
 ) -> Result<Download, String> {
     cancelled(cancel)?;
     let target = installation_target()?;
-    let expected_digest = update
+    let asset = update
         .asset
+        .as_ref()
+        .ok_or("The latest release has no download for this platform.")?;
+    let expected_digest = asset
         .digest
         .as_deref()
         .and_then(|value| value.strip_prefix("sha256:"))
         .filter(|value| value.len() == 64 && value.bytes().all(|byte| byte.is_ascii_hexdigit()))
         .ok_or("This release has no SHA-256 checksum. The update cannot be verified.")?;
-    if !update.asset.browser_download_url.starts_with(DOWNLOAD_PREFIX) {
+    let url = asset.browser_download_url.as_str();
+    if !url.starts_with(DOWNLOAD_PREFIX) {
         return Err("The download does not belong to the launcher repository.".into());
     }
-    if update.asset.size == 0 || update.asset.size > 512 * 1024 * 1024 {
-        return Err("The release download has an invalid size.".into());
-    }
+    let size = u64::try_from(asset.size)
+        .ok()
+        .filter(|size| *size > 0 && *size <= 512 * 1024 * 1024)
+        .ok_or("The release download has an invalid size.")?;
     let parent = target.parent().ok_or("The launcher has no parent directory.")?;
     let timestamp = SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -339,7 +220,7 @@ pub fn download(
         .open(download.directory.join("launcher.new"))
         .map_err(|error| error.to_string())?;
     let mut response = agent(600)
-        .get(&update.asset.browser_download_url)
+        .get(url)
         .header("User-Agent", "rs-shadLauncher4")
         .call()
         .map_err(|error| format!("Could not download the update: {error}"))?;
@@ -357,19 +238,19 @@ pub fn download(
             break;
         }
         received += count as u64;
-        if received > update.asset.size {
+        if received > size {
             return Err("The download exceeds its expected size.".into());
         }
         file.write_all(&buffer[..count])
             .map_err(|error| format!("Could not save the update: {error}"))?;
         hash.update(&buffer[..count]);
         if last_progress.elapsed() >= Duration::from_millis(100) {
-            progress(received as f32 / update.asset.size as f32);
+            progress(received as f32 / size as f32);
             last_progress = Instant::now();
         }
     }
     cancelled(cancel)?;
-    if received != update.asset.size {
+    if received != size {
         return Err("The update download is incomplete. Try again.".into());
     }
     let actual: String = hash

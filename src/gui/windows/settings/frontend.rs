@@ -13,15 +13,14 @@ pub struct FrontendWindow {
 }
 
 impl FrontendWindow {
-    pub fn show_updates(&mut self, ui: &mut egui::Ui, launcher: &mut Launcher) {
+    pub fn show_updates(&mut self, ui: &mut egui::Ui, launcher: &Launcher) {
         if !self.startup_checked {
             self.startup_checked = true;
-            self.update_window.channel = launcher.update_channel;
             if launcher.check_for_updates {
                 self.update_window.check_at_startup(ui.ctx());
             }
         }
-        self.update_window.show(ui, launcher);
+        self.update_window.show(ui);
     }
 
     pub fn show(&mut self, ui: &mut egui::Ui, state: &mut State) {
