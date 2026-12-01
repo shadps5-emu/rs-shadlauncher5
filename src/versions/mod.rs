@@ -1,6 +1,8 @@
 mod install;
+pub mod pre_release;
 
 pub use install::{InstallProgress, PreparedInstall};
+use octocrab::models::repos::Release;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -123,21 +125,25 @@ impl Versions {
     }
 
     async fn fetch_tags(client: &octocrab::Octocrab) -> octocrab::Result<Vec<String>> {
-        let first_page = client
-            .repos(OWNER, REPOSITORY)
-            .releases()
-            .list()
-            .per_page(100)
-            .send()
-            .await?;
-
-        let releases = client.all_pages(first_page).await?;
-        Ok(releases
+        Ok(published_releases(client)
+            .await?
             .into_iter()
-            .filter(|release| !release.draft)
             .map(|release| release.tag_name)
             .collect())
     }
+}
+
+async fn published_releases(client: &octocrab::Octocrab) -> octocrab::Result<Vec<Release>> {
+    let first_page = client
+        .repos(OWNER, REPOSITORY)
+        .releases()
+        .list()
+        .per_page(100)
+        .send()
+        .await?;
+    let mut releases = client.all_pages(first_page).await?;
+    releases.retain(|release| !release.draft);
+    Ok(releases)
 }
 
 fn github_runtime() -> Result<tokio::runtime::Runtime, String> {

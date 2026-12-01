@@ -14,7 +14,7 @@ pub struct Toolbar {
 }
 
 impl Toolbar {
-    pub(super) fn show(
+    pub fn show(
         &mut self,
         ui: &mut egui::Ui,
         state: &mut State,

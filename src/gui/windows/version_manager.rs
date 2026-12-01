@@ -1,9 +1,11 @@
 use crate::app::State;
 use crate::config::launcher::Launcher;
 use crate::gui::windows::progress::{self, Progress};
+use crate::versions::pre_release::{self, Comparison};
 use crate::versions::{InstallProgress, InstalledVersion, PreparedInstall, Versions, version_label};
 use eframe::egui;
 use egui_extras::{Column, Size, StripBuilder, TableBuilder};
+use octocrab::models::commits::GithubCommitStatus;
 use std::sync::mpsc::{self, Receiver, TryRecvError};
 
 #[derive(Default)]
@@ -15,6 +17,8 @@ pub struct VersionManager {
     install: Option<InstallJob>,
     install_error: Option<String>,
     default_error: Option<String>,
+    pre_release_check: Option<Receiver<Result<Comparison, String>>>,
+    pre_release_result: Option<Result<Comparison, String>>,
 }
 
 struct InstallJob {
@@ -32,12 +36,14 @@ impl VersionManager {
     pub fn show(&mut self, ui: &mut egui::Ui, state: &mut State) {
         self.finish_refresh(&mut state.launcher);
         self.finish_install(ui.ctx(), &mut state.launcher);
+        self.finish_pre_release_check();
         if self.open {
             self.show_manager(ui, state);
         }
         if let Some(job) = &self.install {
             progress::show(ui.ctx(), &job.progress);
         }
+        self.show_pre_release_result(ui.ctx(), &state.launcher.version_path);
     }
 
     fn show_manager(&mut self, ui: &mut egui::Ui, state: &mut State) {
@@ -46,6 +52,8 @@ impl VersionManager {
         let mut install_clicked = None;
         let mut default_clicked = None;
         let installing = self.install.is_some();
+        let mut check_clicked = false;
+        let checking = self.pre_release_check.is_some();
         egui::Window::new("Version Manager")
             .id(egui::Id::unique("version_manager"))
             .open(&mut self.open)
@@ -166,7 +174,19 @@ impl VersionManager {
                                     });
                                     strip.cell(|ui| {
                                         ui.add_space(6.0);
-                                        full_width_button(ui, "Check for Pre-release Updates");
+                                        check_clicked = ui
+                                            .add_enabled_ui(!checking, |ui| {
+                                                full_width_button(
+                                                    ui,
+                                                    if checking {
+                                                        "Checking for Updates…"
+                                                    } else {
+                                                        "Check for Pre-release Updates"
+                                                    },
+                                                )
+                                            })
+                                            .inner
+                                            .clicked();
                                     });
                                 });
                         });
@@ -185,6 +205,93 @@ impl VersionManager {
         }
         if let Some(tag) = install_clicked {
             self.start_install(ui.ctx(), tag, state.launcher.version_path.clone());
+        }
+        if check_clicked {
+            self.start_pre_release_check(ui.ctx(), state.launcher.versions.default_installation());
+        }
+    }
+
+    fn start_pre_release_check(&mut self, ctx: &egui::Context, installed: Option<&InstalledVersion>) {
+        let Some(installed) = installed.cloned() else {
+            self.pre_release_result = Some(Err("Choose a default shadPS4 installation first.".into()));
+            return;
+        };
+        self.pre_release_result = None;
+        let (sender, receiver) = mpsc::channel();
+        let worker_ctx = ctx.clone();
+        match std::thread::Builder::new()
+            .name("pre-release-check".into())
+            .spawn(move || {
+                let _ = sender.send(pre_release::check(&installed));
+                worker_ctx.request_repaint();
+            }) {
+            Ok(_) => self.pre_release_check = Some(receiver),
+            Err(error) => {
+                self.pre_release_result = Some(Err(format!("Could not start the update check: {error}")));
+            }
+        }
+        ctx.request_repaint();
+    }
+
+    fn finish_pre_release_check(&mut self) {
+        let Some(receiver) = &self.pre_release_check else {
+            return;
+        };
+        let result = match receiver.try_recv() {
+            Ok(result) => result,
+            Err(TryRecvError::Empty) => return,
+            Err(TryRecvError::Disconnected) => Err("The pre-release check stopped before completing.".into()),
+        };
+        self.pre_release_check = None;
+        self.pre_release_result = Some(result);
+    }
+
+    fn show_pre_release_result(&mut self, ctx: &egui::Context, directory: &std::path::Path) {
+        let Some(result) = &self.pre_release_result else {
+            return;
+        };
+        let update_tag = result
+            .as_ref()
+            .ok()
+            .filter(|comparison| {
+                matches!(comparison.status, GithubCommitStatus::Ahead | GithubCommitStatus::Diverged)
+            })
+            .map(|comparison| &comparison.latest_tag);
+        let mut open = true;
+        let mut cancel = false;
+        let mut update = false;
+        egui::Window::new("Pre-release Updates")
+            .open(&mut open)
+            .default_pos(ctx.content_rect().center())
+            .pivot(egui::Align2::CENTER_CENTER)
+            .auto_sized()
+            .default_size(egui::vec2(430.0, 0.0))
+            .max_width(430.0)
+            .collapsible(false)
+            .show(ctx, |ui| {
+                match result {
+                    Ok(comparison) => show_pre_release_comparison(ui, comparison),
+                    Err(error) => {
+                        ui.colored_label(ui.visuals().error_fg_color, error);
+                    }
+                }
+                ui.add_space(8.0);
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
+                    cancel = ui.button("Cancel").clicked();
+                    update = ui
+                        .add_enabled(
+                            update_tag.is_some() && self.install.is_none(),
+                            egui::Button::new("Update"),
+                        )
+                        .clicked();
+                });
+            });
+        if update && let Some(tag) = update_tag.cloned() {
+            self.pre_release_result = None;
+            self.open = true;
+            self.start_install(ctx, tag, directory.to_owned());
+        } else if !open || cancel {
+            self.pre_release_result = None;
         }
     }
 
@@ -275,6 +382,77 @@ impl VersionManager {
             })
             .err();
     }
+}
+
+fn show_pre_release_comparison(ui: &mut egui::Ui, comparison: &Comparison) {
+    let message = match comparison.status {
+        GithubCommitStatus::Identical => "You’re on the latest pre-release commit.",
+        GithubCommitStatus::Ahead => "A newer shadPS4 pre-release is available.",
+        GithubCommitStatus::Behind => "Your installed build is ahead of the latest pre-release.",
+        GithubCommitStatus::Diverged => "The installed build and pre-release have diverged.",
+        _ => "GitHub returned an unknown comparison status.",
+    };
+    ui.label(message);
+    if matches!(comparison.status, GithubCommitStatus::Identical) {
+        return;
+    }
+
+    egui::Grid::new("pre_release_commits").show(ui, |ui| {
+        for (label, sha) in [
+            ("Installed build", &comparison.installed),
+            ("Latest pre-release", &comparison.latest),
+        ] {
+            ui.label(label);
+            commit_link(ui, sha);
+            ui.end_row();
+        }
+    });
+    if !matches!(comparison.status, GithubCommitStatus::Ahead | GithubCommitStatus::Diverged) {
+        return;
+    }
+
+    ui.separator();
+    ui.strong("Merged pull requests");
+    match &comparison.pull_requests {
+        Ok(pulls) => {
+            egui::Frame::new()
+                .fill(egui::Color32::from_gray(24))
+                .stroke(egui::Stroke::new(1.0, egui::Color32::from_gray(62)))
+                .corner_radius(4.0)
+                .inner_margin(8.0)
+                .show(ui, |ui| {
+                    ui.visuals_mut().override_text_color = Some(egui::Color32::from_gray(225));
+                    ui.visuals_mut().hyperlink_color = egui::Color32::from_rgb(100, 181, 255);
+                    egui::ScrollArea::vertical()
+                        .max_height(240.0)
+                        .auto_shrink([false, true])
+                        .show(ui, |ui| {
+                            if pulls.is_empty() {
+                                ui.label("No pull requests were merged between these commits.");
+                            }
+                            for pull in pulls {
+                                ui.horizontal_top(|ui| {
+                                    commit_link(ui, &pull.merge_commit);
+                                    ui.hyperlink_to(format!("#{}", pull.number), pull.url());
+                                    ui.add(egui::Label::new(&pull.title).wrap());
+                                });
+                            }
+                        });
+                });
+        }
+        Err(error) => {
+            ui.colored_label(ui.visuals().error_fg_color, error);
+        }
+    }
+}
+
+fn commit_link(ui: &mut egui::Ui, sha: &str) {
+    ui.hyperlink_to(
+        egui::RichText::new(sha.get(..7).unwrap_or(sha))
+            .monospace()
+            .color(ui.visuals().hyperlink_color),
+        pre_release::commit_url(sha),
+    );
 }
 
 impl InstallJob {

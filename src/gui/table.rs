@@ -21,7 +21,7 @@ pub struct Table {
 }
 
 impl Table {
-    pub(super) fn selected_title<'a>(&self, state: &'a State) -> Option<&'a Title> {
+    pub fn selected_title<'a>(&self, state: &'a State) -> Option<&'a Title> {
         let serial = self.selected.as_deref()?;
         state
             .visible_indices
@@ -30,11 +30,11 @@ impl Table {
             .find(|title| title.serial == serial)
     }
 
-    pub(super) fn stop_background_music(&mut self) {
+    pub fn stop_background_music(&mut self) {
         self.sound.stop();
     }
 
-    pub(super) fn show(&mut self, ui: &mut Ui, state: &mut State, game_log: &mut GameLog) -> bool {
+    pub fn show(&mut self, ui: &mut Ui, state: &mut State, game_log: &mut GameLog) -> bool {
         let mut folders_changed = false;
         if !state.launcher.play_background_music {
             self.sound.stop();

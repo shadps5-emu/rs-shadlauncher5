@@ -26,7 +26,7 @@ struct ActiveGame {
 }
 
 #[derive(Clone, Copy)]
-pub(super) enum StopAction {
+pub enum StopAction {
     Stop,
     Restart,
 }
@@ -70,7 +70,7 @@ impl GameLog {
         }
     }
 
-    pub(super) fn stop(&mut self, action: StopAction) {
+    pub fn stop(&mut self, action: StopAction) {
         if self.can_stop()
             && let Some(game) = &mut self.active
             && game.session.control(Control::Stop)
