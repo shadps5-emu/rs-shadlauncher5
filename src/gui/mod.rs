@@ -3,6 +3,7 @@ use eframe::egui;
 
 pub mod dialogs;
 pub mod footer;
+mod game_log;
 pub mod menubar;
 pub mod settings;
 pub mod sidebar;
@@ -18,6 +19,7 @@ pub struct Gui {
     sidebar: sidebar::Sidebar,
     table: table::Table,
     footer: footer::Footer,
+    game_log: game_log::GameLog,
 }
 
 impl Gui {
@@ -32,7 +34,8 @@ impl Gui {
             self.table.sort_titles(state);
         }
         self.footer.show(ui, state);
-        if self.table.show(ui, state) {
+        self.game_log.show(ui);
+        if self.table.show(ui, state, &mut self.game_log) {
             state.visible_indices = self.sidebar.search(state);
             self.table.sort_titles(state);
             ui.ctx().request_repaint();

@@ -2,8 +2,9 @@ mod install;
 
 pub use install::{InstallProgress, PreparedInstall};
 use serde::{Deserialize, Serialize};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
+use std::{fs, io};
 
 const OWNER: &str = "shadps4-emu";
 const REPOSITORY: &str = "shadPS4";
@@ -24,6 +25,37 @@ pub struct InstalledVersion {
     pub name: String,
     pub path: PathBuf,
     pub version_type: String,
+}
+
+impl InstalledVersion {
+    pub fn executable(&self) -> io::Result<PathBuf> {
+        let path = std::path::absolute(&self.path)?;
+        if path.is_file() {
+            return Ok(path);
+        }
+        find_executable(&path)?.ok_or_else(|| {
+            io::Error::new(io::ErrorKind::NotFound, "No shadPS4 executable in the installation")
+        })
+    }
+}
+
+fn find_executable(directory: &Path) -> io::Result<Option<PathBuf>> {
+    let mut directories = Vec::new();
+    for entry in fs::read_dir(directory)? {
+        let entry = entry?;
+        let file_type = entry.file_type()?;
+        if file_type.is_dir() {
+            directories.push(entry.path());
+        } else if entry.file_name().to_str().is_some_and(install::is_emulator) && entry.path().is_file() {
+            return Ok(Some(entry.path()));
+        }
+    }
+    for directory in directories {
+        if let Some(executable) = find_executable(&directory)? {
+            return Ok(Some(executable));
+        }
+    }
+    Ok(None)
 }
 
 pub enum VersionType {

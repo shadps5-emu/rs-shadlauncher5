@@ -1,4 +1,5 @@
 use crate::app::State;
+use crate::gui::game_log::GameLog;
 use crate::gui::widgets::RowWidget;
 use crate::gui::windows::settings::SettingsWindow;
 use crate::launcher::themes::table_visuals;
@@ -19,7 +20,7 @@ pub struct Table {
 }
 
 impl Table {
-    pub fn show(&mut self, ui: &mut Ui, state: &mut State) -> bool {
+    pub(super) fn show(&mut self, ui: &mut Ui, state: &mut State, game_log: &mut GameLog) -> bool {
         let mut folders_changed = false;
         egui::CentralPanel::default().show(ui, |ui| {
             if state.loaded_titles.loaded_titles.is_empty() {
@@ -164,7 +165,9 @@ impl Table {
                             );
                         });
 
-                        if row.response().clicked() {
+                        let response = row.response();
+                        let launch = response.double_clicked();
+                        if response.clicked() || launch {
                             let title = &loaded.title;
                             self.selected = Some(index);
                             self.background = match load_background(&ctx, &title.serial) {
@@ -175,7 +178,10 @@ impl Table {
                                 }
                             };
                             ctx.request_repaint();
-                            if state.launcher.play_background_music {
+                            if launch {
+                                self.sound.stop();
+                                game_log.launch(title, &state.launcher.versions);
+                            } else if state.launcher.play_background_music && !game_log.is_running() {
                                 self.sound.play(title, state.launcher.background_music_volume);
                             }
                         }

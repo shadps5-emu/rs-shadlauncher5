@@ -305,7 +305,7 @@ fn extract_build(mut file: File, directory: &Path) -> Result<(), String> {
     Ok(())
 }
 
-fn is_emulator(name: &str) -> bool {
+pub fn is_emulator(name: &str) -> bool {
     if cfg!(windows) {
         name.eq_ignore_ascii_case("shadps4.exe")
     } else {
