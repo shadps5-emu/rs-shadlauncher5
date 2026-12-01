@@ -1,48 +1,121 @@
-use crate::emulation::process::{self, Event};
+use crate::emulation::process::{self, Control, Event};
 use crate::library::title::Title;
-use crate::versions::Versions;
+use crate::versions::{InstalledVersion, Versions};
 use eframe::egui::{self, Color32, FontId, TextStyle, Ui, text::LayoutJob, text::TextFormat};
 use std::collections::VecDeque;
-use std::sync::mpsc::{Receiver, TryRecvError};
+use std::sync::mpsc::TryRecvError;
 use std::time::Duration;
 
 const LOG_LINES: usize = 2_000;
 
 #[derive(Default)]
 pub struct GameLog {
-    session: Option<Receiver<Event>>,
+    active: Option<ActiveGame>,
     title: String,
     lines: VecDeque<LogLine>,
     streams: [AnsiStyle; 2],
 }
 
+struct ActiveGame {
+    session: process::Session,
+    title: Title,
+    version: InstalledVersion,
+    controls_ready: bool,
+    paused: bool,
+    stopping: Option<StopAction>,
+}
+
+#[derive(Clone, Copy)]
+pub(super) enum StopAction {
+    Stop,
+    Restart,
+}
+
 impl GameLog {
     pub fn is_running(&self) -> bool {
-        self.session.is_some()
+        self.active.is_some()
+    }
+
+    pub fn can_resume(&self) -> bool {
+        self.active
+            .as_ref()
+            .is_some_and(|game| game.paused && game.stopping.is_none())
+    }
+
+    pub fn can_pause(&self) -> bool {
+        self.active
+            .as_ref()
+            .is_some_and(|game| game.controls_ready && !game.paused && game.stopping.is_none())
+    }
+
+    pub fn can_stop(&self) -> bool {
+        self.active.as_ref().is_some_and(|game| game.stopping.is_none())
+    }
+
+    pub fn pause(&mut self) {
+        if self.can_pause()
+            && let Some(game) = &mut self.active
+            && game.session.control(Control::Pause)
+        {
+            game.paused = true;
+        }
+    }
+
+    pub fn resume(&mut self) {
+        if self.can_resume()
+            && let Some(game) = &mut self.active
+            && game.session.control(Control::Resume)
+        {
+            game.paused = false;
+        }
+    }
+
+    pub(super) fn stop(&mut self, action: StopAction) {
+        if self.can_stop()
+            && let Some(game) = &mut self.active
+            && game.session.control(Control::Stop)
+        {
+            game.stopping = Some(action);
+        }
     }
 
     pub fn launch(&mut self, title: &Title, versions: &Versions) {
         if self.is_running() {
             return;
         }
-        self.title.clone_from(&title.name);
-        self.lines.clear();
-        self.streams = Default::default();
         let Some(version) = versions.default_installation() else {
+            self.reset_log(title);
             self.push_message("Select a default shadPS4 version in Version Manager.".into(), true);
             return;
         };
+        self.start(title.clone(), version.clone());
+    }
+
+    fn reset_log(&mut self, title: &Title) {
+        self.title.clone_from(&title.name);
+        self.lines.clear();
+        self.streams = Default::default();
+    }
+
+    fn start(&mut self, title: Title, version: InstalledVersion) {
+        self.reset_log(&title);
         match process::launch(version.clone(), title.clone()) {
             Ok(session) => {
-                self.session = Some(session);
                 self.push_message(format!("Launching with {}", version.name), false);
+                self.active = Some(ActiveGame {
+                    session,
+                    title,
+                    version,
+                    controls_ready: false,
+                    paused: false,
+                    stopping: None,
+                });
             }
             Err(error) => self.push_message(format!("Could not start the game: {error}"), true),
         }
     }
 
     pub fn show(&mut self, ui: &mut Ui) {
-        self.receive_output();
         if self.is_running() {
             ui.ctx().request_repaint_after(Duration::from_millis(32));
         }
@@ -50,7 +123,7 @@ impl GameLog {
         egui::Panel::bottom("game_log")
             .default_size(132.0)
             .size_range(70.0..=280.0)
-            .resizable(true)
+            .resizable(! self.lines.is_empty())
             .show(ui, |ui| {
                 ui.horizontal(|ui| {
                     ui.strong("Game log");
@@ -79,24 +152,42 @@ impl GameLog {
             });
     }
 
-    fn receive_output(&mut self) {
+    pub fn receive_output(&mut self) {
         for _ in 0..1024 {
-            let Some(session) = &self.session else { break };
-            match session.try_recv() {
+            let Some(game) = &mut self.active else { break };
+            match game.session.events.try_recv() {
                 Ok(Event::Output { text, stderr }) => {
                     let line = self.streams[usize::from(stderr)].parse(&text, stderr);
                     self.push(line);
                 }
+                Ok(Event::ControlsReady(ready)) => {
+                    game.controls_ready = ready;
+                    game.paused = false;
+                }
+                Ok(Event::ControlFailed { control, error }) => {
+                    match control {
+                        Control::Pause => game.paused = false,
+                        Control::Resume => game.paused = true,
+                        Control::Stop => game.stopping = None,
+                    }
+                    self.push_message(error, true);
+                }
                 Ok(Event::Finished(result)) => {
-                    self.session = None;
-                    match result {
-                        Ok(status) if status.success() => self.push_message("Game exited.".into(), false),
-                        Ok(status) => self.push_message(format!("shadPS4 exited with {status}."), true),
-                        Err(error) => self.push_message(error, true),
+                    let game = self.active.take().expect("finished game is active");
+                    match (result, game.stopping) {
+                        (Ok(_), Some(StopAction::Restart)) => self.start(game.title, game.version),
+                        (Ok(_), Some(StopAction::Stop)) => self.push_message("Game stopped.".into(), false),
+                        (Ok(status), None) if status.success() => {
+                            self.push_message("Game exited.".into(), false)
+                        }
+                        (Ok(status), None) => {
+                            self.push_message(format!("shadPS4 exited with {status}."), true)
+                        }
+                        (Err(error), _) => self.push_message(error, true),
                     }
                 }
                 Err(TryRecvError::Disconnected) => {
-                    self.session = None;
+                    self.active = None;
                     self.push_message("The shadPS4 session ended unexpectedly.".into(), true);
                 }
                 Err(TryRecvError::Empty) => break,

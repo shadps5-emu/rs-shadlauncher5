@@ -1,6 +1,8 @@
 use crate::app::State;
 use crate::config::launcher::Launcher;
+use crate::gui::game_log::{GameLog, StopAction};
 use crate::gui::menubar::settings::Settings;
+use crate::gui::table::Table;
 use crate::gui::windows::version_manager::VersionManager;
 use eframe::egui;
 use eframe::egui::ImageSource;
@@ -12,16 +14,57 @@ pub struct Toolbar {
 }
 
 impl Toolbar {
-    pub fn show(&mut self, ui: &mut egui::Ui, state: &mut State) -> bool {
+    pub(super) fn show(
+        &mut self,
+        ui: &mut egui::Ui,
+        state: &mut State,
+        table: &mut Table,
+        game_log: &mut GameLog,
+    ) -> bool {
         state.is_busy = state.scan.is_running() || state.compatibility.is_running();
         egui::Panel::top("toolbar").show(ui, |ui| {
             ui.horizontal_top(|ui| {
                 ui.group(|ui| {
                     ui.horizontal(|ui| {
-                        button(ui, "Play", egui::include_image!("../assets/toolbar/play.svg"));
-                        button(ui, "Pause", egui::include_image!("../assets/toolbar/pause.svg"));
-                        button(ui, "Stop", egui::include_image!("../assets/toolbar/stop.svg"));
-                        button(ui, "Restart", egui::include_image!("../assets/toolbar/restart.svg"));
+                        let play = !game_log.is_running() && table.selected_title(state).is_some();
+                        let resume = game_log.can_resume();
+                        if playback_button(
+                            ui,
+                            play || resume,
+                            if resume { "Resume" } else { "Play" },
+                            egui::include_image!("../assets/toolbar/play.svg"),
+                        ) {
+                            if resume {
+                                game_log.resume();
+                            } else if let Some(title) = table.selected_title(state) {
+                                table.stop_background_music();
+                                game_log.launch(title, &state.launcher.versions);
+                            }
+                        }
+                        if playback_button(
+                            ui,
+                            game_log.can_pause(),
+                            "Pause",
+                            egui::include_image!("../assets/toolbar/pause.svg"),
+                        ) {
+                            game_log.pause();
+                        }
+                        if playback_button(
+                            ui,
+                            game_log.can_stop(),
+                            "Stop",
+                            egui::include_image!("../assets/toolbar/stop.svg"),
+                        ) {
+                            game_log.stop(StopAction::Stop);
+                        }
+                        if playback_button(
+                            ui,
+                            game_log.can_stop(),
+                            "Restart",
+                            egui::include_image!("../assets/toolbar/restart.svg"),
+                        ) {
+                            game_log.stop(StopAction::Restart);
+                        }
                     });
                 });
                 ui.add(egui::Separator::default().vertical().shrink(8.0));
@@ -115,6 +158,13 @@ impl Toolbar {
             false
         }
     }
+}
+
+fn playback_button(ui: &mut egui::Ui, enabled: bool, label: &str, image: ImageSource) -> bool {
+    ui.add_enabled_ui(enabled, |ui| button(ui, label, image))
+        .inner
+        .on_disabled_hover_text(label)
+        .clicked()
 }
 
 fn version_selector(ui: &mut egui::Ui, launcher: &mut Launcher, width: f32) {

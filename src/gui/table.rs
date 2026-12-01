@@ -6,13 +6,14 @@ use crate::launcher::themes::table_visuals;
 use crate::library::attrac9::Player;
 use crate::library::cache::Db;
 use crate::library::sorting::Sorting;
+use crate::library::title::Title;
 use eframe::egui;
 use eframe::egui::Ui;
 use egui_extras::{Column, TableBuilder};
 
 #[derive(Default)]
 pub struct Table {
-    selected: Option<usize>, // selected title index
+    selected: Option<String>,
     background: Option<egui::TextureHandle>,
     sorting: Sorting,
     sound: Player,
@@ -20,6 +21,19 @@ pub struct Table {
 }
 
 impl Table {
+    pub(super) fn selected_title<'a>(&self, state: &'a State) -> Option<&'a Title> {
+        let serial = self.selected.as_deref()?;
+        state
+            .visible_indices
+            .iter()
+            .map(|&index| &state.loaded_titles.loaded_titles[index].title)
+            .find(|title| title.serial == serial)
+    }
+
+    pub(super) fn stop_background_music(&mut self) {
+        self.sound.stop();
+    }
+
     pub(super) fn show(&mut self, ui: &mut Ui, state: &mut State, game_log: &mut GameLog) -> bool {
         let mut folders_changed = false;
         egui::CentralPanel::default().show(ui, |ui| {
@@ -105,7 +119,7 @@ impl Table {
                         let loaded = &mut state.loaded_titles.loaded_titles[index];
                         let title = &loaded.title;
 
-                        row.set_selected(self.selected == Some(index));
+                        row.set_selected(self.selected.as_deref() == Some(&title.serial));
 
                         row.col(|ui| {
                             RowWidget::icon(ui, loaded);
@@ -150,7 +164,7 @@ impl Table {
 
                         row.response().context_menu(|ui| {
                             let serial = &loaded.title.serial;
-                            self.selected = Some(index);
+                            self.selected = Some(serial.clone());
                             self.background = load_background(&ctx, serial).unwrap_or_else(|error| {
                                 eprintln!("Failed to load background for {serial}: {error}");
                                 None
@@ -169,7 +183,7 @@ impl Table {
                         let launch = response.double_clicked();
                         if response.clicked() || launch {
                             let title = &loaded.title;
-                            self.selected = Some(index);
+                            self.selected = Some(title.serial.clone());
                             self.background = match load_background(&ctx, &title.serial) {
                                 Ok(background) => background,
                                 Err(error) => {
