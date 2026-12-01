@@ -35,7 +35,7 @@ impl GameLog {
         match process::launch(version.clone(), title.clone()) {
             Ok(session) => {
                 self.session = Some(session);
-                self.push_message(format!("Launching with {}…", version.name), false);
+                self.push_message(format!("Launching with {}", version.name), false);
             }
             Err(error) => self.push_message(format!("Could not start the game: {error}"), true),
         }
