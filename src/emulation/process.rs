@@ -8,6 +8,13 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 #[derive(Clone, Copy)]
+pub enum LaunchConfig {
+    PerGame,
+    Global,
+    Clean,
+}
+
+#[derive(Clone, Copy)]
 pub enum Control {
     Pause,
     Resume,
@@ -38,7 +45,7 @@ impl Session {
     }
 }
 
-pub fn launch(version: InstalledVersion, title: Title) -> std::io::Result<Session> {
+pub fn launch(version: InstalledVersion, title: Title, config: LaunchConfig) -> std::io::Result<Session> {
     let (sender, receiver) = mpsc::sync_channel(1024);
     let (requests, incoming) = mpsc::channel();
     let protocol = requests.clone();
@@ -47,7 +54,7 @@ pub fn launch(version: InstalledVersion, title: Title) -> std::io::Result<Sessio
         .spawn(move || {
             let result = crate::config::storage::user_directory()
                 .map_err(|error| error.to_string())
-                .and_then(|user_dir| run(&version, &title, &user_dir, &sender, protocol, incoming));
+                .and_then(|user_dir| run(&version, &title, config, &user_dir, &sender, protocol, incoming));
             let _ = sender.send(Event::Finished(result));
         })?;
     Ok(Session {
@@ -59,6 +66,7 @@ pub fn launch(version: InstalledVersion, title: Title) -> std::io::Result<Sessio
 fn run(
     version: &InstalledVersion,
     title: &Title,
+    config: LaunchConfig,
     user_dir: &Path,
     sender: &SyncSender<Event>,
     protocol: Sender<Request>,
@@ -75,12 +83,18 @@ fn run(
 
     // shadPS4 resolves both config.json and custom_configs from the portable user directory.
     let work_dir = user_dir.parent().ok_or("The user directory has no parent.")?;
+    let config_flag = match config {
+        LaunchConfig::PerGame => None,
+        LaunchConfig::Global => Some("--config-global"),
+        LaunchConfig::Clean => Some("--config-clean"),
+    };
     let mut args = vec!["--game".into(), eboot.into_os_string()];
     loop {
         let mut command = Command::new(&executable);
         command
             .current_dir(work_dir)
             .env("SHADPS4_ENABLE_IPC", "true")
+            .args(config_flag)
             .args(&args)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())

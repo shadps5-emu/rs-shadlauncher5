@@ -1,5 +1,6 @@
 use crate::app::State;
 use crate::config::launcher::Launcher;
+use crate::emulation::process::LaunchConfig;
 use crate::gui::game_log::{GameLog, StopAction};
 use crate::gui::menubar::settings::Settings;
 use crate::gui::table::Table;
@@ -39,7 +40,7 @@ impl Toolbar {
                                 game_log.resume();
                             } else if let Some(title) = table.selected_title(state) {
                                 table.stop_background_music();
-                                game_log.launch(title, &state.launcher.versions);
+                                game_log.launch(title, &state.launcher.versions, LaunchConfig::PerGame);
                             }
                         }
                         if playback_button(

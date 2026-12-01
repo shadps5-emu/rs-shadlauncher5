@@ -1,4 +1,5 @@
 use crate::app::State;
+use crate::emulation::process::LaunchConfig;
 use crate::gui::game_log::GameLog;
 use crate::gui::widgets::RowWidget;
 use crate::gui::windows::settings::SettingsWindow;
@@ -62,7 +63,6 @@ impl Table {
             table_visuals(ui);
             let ctx = ui.ctx().clone();
             let mut table = TableBuilder::new(ui)
-                .striped(true)
                 .resizable(true)
                 .sense(egui::Sense::click())
                 .cell_layout(egui::Layout::left_to_right(egui::Align::Center))
@@ -97,17 +97,15 @@ impl Table {
                             continue;
                         }
                         header.col(|ui| {
-                            ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                                ui.add_space(8.0);
-                                if sortable {
-                                    if ui.add(self.sorting.header(column, label)).clicked() {
-                                        self.sorting.select_column(column);
-                                        self.sort_titles(state);
-                                    }
-                                } else {
-                                    ui.add(egui::Label::new(label).truncate().selectable(false));
+                            ui.add_space(8.0);
+                            if sortable {
+                                if ui.add(self.sorting.header(column, label)).clicked() {
+                                    self.sorting.select_column(column);
+                                    self.sort_titles(state);
                                 }
-                            });
+                            } else {
+                                ui.add(egui::Label::new(label).truncate().selectable(false));
+                            }
                         });
                     }
                 })
@@ -161,8 +159,8 @@ impl Table {
                         });
 
                         let response = row.response();
-                        let launch = response.double_clicked();
-                        if response.clicked() || response.secondary_clicked() || launch {
+                        let mut launch = response.double_clicked().then_some(LaunchConfig::PerGame);
+                        if response.clicked() || response.secondary_clicked() || launch.is_some() {
                             let title = &loaded.title;
                             let selection_changed = self.selected.as_deref() != Some(&title.serial);
                             if selection_changed {
@@ -174,10 +172,8 @@ impl Table {
                                     });
                             }
                             ctx.request_repaint();
-                            if launch {
-                                self.sound.stop();
-                                game_log.launch(title, &state.launcher.versions);
-                            } else if state.launcher.play_background_music
+                            if launch.is_none()
+                                && state.launcher.play_background_music
                                 && !game_log.is_running()
                                 && (selection_changed || !self.sound.active)
                             {
@@ -185,14 +181,22 @@ impl Table {
                             }
                         }
                         response.context_menu(|ui| {
-                            folders_changed |= RowWidget::dialog(
+                            let (changed, config) = RowWidget::dialog(
                                 ui,
                                 &state.config,
                                 &mut state.launcher,
                                 loaded,
                                 &mut self.custom_settings_window,
+                                !game_log.is_running(),
                             );
+                            folders_changed |= changed;
+                            launch = config.or(launch);
                         });
+                        if let Some(config) = launch {
+                            self.sound.stop();
+                            game_log.launch(&loaded.title, &state.launcher.versions, config);
+                            ctx.request_repaint();
+                        }
                     });
                 });
         });
@@ -204,7 +208,7 @@ impl Table {
         if state.launcher.show_background_image {
             if let Some(background) = &self.background {
                 let rect = ui.max_rect();
-                let size = background.size_vec2();
+                let size = background.resolution_vec2();
                 let scale = (rect.width() / size.x).max(rect.height() / size.y);
                 let uv = egui::Rect::from_center_size(egui::pos2(0.5, 0.5), rect.size() / (size * scale));
                 let opacity = state.launcher.background_image_opacity.min(100) as f32 / 100.0;

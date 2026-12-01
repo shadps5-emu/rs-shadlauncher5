@@ -1,4 +1,5 @@
 pub mod about;
+mod changelog;
 pub mod controllers;
 pub mod file;
 pub mod manage;

@@ -5,6 +5,8 @@ on:
     branches: ["main"]
   pull_request:
     branches: ["main"]
+  release:
+    types: [published]
 
 permissions:
   contents: read
@@ -108,3 +110,39 @@ jobs:
           name: rs-shadLauncher4-${{ matrix.os }}
           path: dist/*
           if-no-files-found: error
+
+  attach-release-artifacts:
+    name: Attach build artifacts to release
+    if: github.event_name == 'release'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Download platform artifacts
+        uses: actions/download-artifact@v8
+        with:
+          pattern: rs-shadLauncher4-*
+          path: release-assets
+          merge-multiple: true
+
+      - name: Upload release assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          set -euo pipefail
+
+          existing=$(gh release view --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' -- "$RELEASE_TAG")
+          assets=()
+          for file in release-assets/*; do
+            test -s "$file"
+            if ! grep -Fxq -- "${file##*/}" <<< "$existing"; then
+              assets+=("$file")
+            fi
+          done
+
+          if (( ${#assets[@]} )); then
+            gh release upload --repo "$GITHUB_REPOSITORY" -- "$RELEASE_TAG" "${assets[@]}"
+          fi

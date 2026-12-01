@@ -1,6 +1,7 @@
 mod install;
 pub mod pre_release;
 
+use crate::github::{Repository, github_client, github_runtime};
 pub use install::{InstallProgress, PreparedInstall};
 use octocrab::models::repos::Release;
 use serde::{Deserialize, Serialize};
@@ -10,6 +11,10 @@ use std::{fs, io};
 
 const OWNER: &str = "shadps4-emu";
 const REPOSITORY: &str = "shadPS4";
+pub const SHADPS4: Repository = Repository {
+    owner: OWNER,
+    name: REPOSITORY,
+};
 
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]
 #[serde(default)]
@@ -144,17 +149,4 @@ async fn published_releases(client: &octocrab::Octocrab) -> octocrab::Result<Vec
     let mut releases = client.all_pages(first_page).await?;
     releases.retain(|release| !release.draft);
     Ok(releases)
-}
-
-fn github_runtime() -> Result<tokio::runtime::Runtime, String> {
-    tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()
-        .map_err(|error| format!("Could not start the GitHub request: {error}"))
-}
-
-fn github_client() -> Result<octocrab::Octocrab, String> {
-    octocrab::Octocrab::builder()
-        .build()
-        .map_err(|error| format!("Could not initialize the GitHub client: {error}"))
 }

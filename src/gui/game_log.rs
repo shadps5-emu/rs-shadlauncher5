@@ -1,4 +1,4 @@
-use crate::emulation::process::{self, Control, Event};
+use crate::emulation::process::{self, Control, Event, LaunchConfig};
 use crate::library::title::Title;
 use crate::versions::{InstalledVersion, Versions};
 use eframe::egui::{self, Color32, FontId, TextStyle, Ui, text::LayoutJob, text::TextFormat};
@@ -20,6 +20,7 @@ struct ActiveGame {
     session: process::Session,
     title: Title,
     version: InstalledVersion,
+    config: LaunchConfig,
     controls_ready: bool,
     paused: bool,
     stopping: Option<StopAction>,
@@ -79,7 +80,7 @@ impl GameLog {
         }
     }
 
-    pub fn launch(&mut self, title: &Title, versions: &Versions) {
+    pub fn launch(&mut self, title: &Title, versions: &Versions, config: LaunchConfig) {
         if self.is_running() {
             return;
         }
@@ -88,7 +89,7 @@ impl GameLog {
             self.push_message("Select a default shadPS4 version in Version Manager.".into(), true);
             return;
         };
-        self.start(title.clone(), version.clone());
+        self.start(title.clone(), version.clone(), config);
     }
 
     fn reset_log(&mut self, title: &Title) {
@@ -97,15 +98,16 @@ impl GameLog {
         self.streams = Default::default();
     }
 
-    fn start(&mut self, title: Title, version: InstalledVersion) {
+    fn start(&mut self, title: Title, version: InstalledVersion, config: LaunchConfig) {
         self.reset_log(&title);
-        match process::launch(version.clone(), title.clone()) {
+        match process::launch(version.clone(), title.clone(), config) {
             Ok(session) => {
                 self.push_message(format!("Launching with {}", version.name), false);
                 self.active = Some(ActiveGame {
                     session,
                     title,
                     version,
+                    config,
                     controls_ready: false,
                     paused: false,
                     stopping: None,
@@ -175,7 +177,9 @@ impl GameLog {
                 Ok(Event::Finished(result)) => {
                     let game = self.active.take().expect("finished game is active");
                     match (result, game.stopping) {
-                        (Ok(_), Some(StopAction::Restart)) => self.start(game.title, game.version),
+                        (Ok(_), Some(StopAction::Restart)) => {
+                            self.start(game.title, game.version, game.config)
+                        }
                         (Ok(_), Some(StopAction::Stop)) => self.push_message("Game stopped.".into(), false),
                         (Ok(status), None) if status.success() => {
                             self.push_message("Game exited.".into(), false)
