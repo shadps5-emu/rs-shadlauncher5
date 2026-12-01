@@ -118,6 +118,7 @@ impl SettingsWindow {
         }
 
         let mut saved = false;
+        let mut open = self.open;
         let window_title = self
             .custom_serial
             .as_ref()
@@ -127,6 +128,7 @@ impl SettingsWindow {
             .id(egui::Id::unique(("settings_window", &self.custom_serial)))
             .default_size(egui::vec2(800.0, 500.0))
             .collapsible(false)
+            .open(&mut open)
             .show(ui.ctx(), |ui| {
                 egui::CentralPanel::default().show(ui, |ui| {
                     // Reserve the footer before the tab content measures its available height.
@@ -167,7 +169,7 @@ impl SettingsWindow {
                                                 state.config = self.draft.config.clone();
                                                 state.launcher = self.draft.launcher.clone();
                                             }
-                                            self.open = false;
+                                            ui.close_kind(egui::UiKind::Window);
                                         }
                                         Err(err) => {
                                             self.save_error =
@@ -220,7 +222,7 @@ impl SettingsWindow {
                                     )
                                     .clicked()
                                 {
-                                    self.open = false;
+                                    ui.close_kind(egui::UiKind::Window);
                                     self.draft.config = state.config.clone();
                                     self.draft.launcher = state.launcher.clone();
                                 }
@@ -312,6 +314,7 @@ impl SettingsWindow {
                     });
                 });
             });
+        self.open = open;
         saved
     }
 }
