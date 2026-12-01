@@ -1,4 +1,4 @@
-use super::cache::{Db, LoadedTitle, LoadedTitles};
+use super::cache::{LoadedTitle, LoadedTitles};
 use crate::config::storage::user_directory;
 use crate::gui::windows::progress::{self, Progress};
 use eframe::egui;
@@ -7,21 +7,64 @@ use std::{collections::BTreeMap, fs, io::Read, time::Duration};
 
 const RELEASE_ASSET_URL: &str = "https://github.com/shadps4-compatibility/shadps4-game-compatibility/releases/latest/download/compatibility_data.json";
 
-#[derive(Debug, PartialEq, Eq)]
-pub struct Compatibility {
-    pub status: String,
-    pub milestone: Option<String>,
-}
-
 pub type Reports = BTreeMap<String, Compatibility>;
 
-#[derive(Deserialize)]
-struct Report {
-    status: String,
-    version: String,
+#[derive(Clone, Debug, Default, Deserialize)]
+pub struct Compatibility {
+    pub status: Status,
+    pub version: String,
+    pub issue_number: Option<String>,
 }
 
-pub fn download(mut progress: impl FnMut(Option<f32>, String)) -> Result<Reports, String> {
+#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Status {
+    #[serde(rename = "status-playable")]
+    Playable,
+    #[serde(rename = "status-ingame")]
+    Ingame,
+    #[serde(rename = "status-menus")]
+    Menus,
+    #[serde(rename = "status-boots")]
+    Boots,
+    #[serde(rename = "status-nothing")]
+    Nothing,
+    #[default]
+    #[serde(other)]
+    Unknown,
+}
+
+impl Compatibility {
+    pub fn label(&self) -> &'static str {
+        match self.status {
+            Status::Playable => "Playable",
+            Status::Ingame => "Ingame",
+            Status::Menus => "Menus",
+            Status::Boots => "Boots",
+            Status::Nothing => "Nothing",
+            Status::Unknown => "Unknown",
+        }
+    }
+
+    pub fn color(&self) -> egui::Color32 {
+        use egui::Color32;
+
+        match self.status {
+            Status::Playable => Color32::from_rgb(0, 201, 81),
+            Status::Ingame => Color32::from_rgb(43, 127, 255),
+            Status::Menus => Color32::from_rgb(142, 81, 255),
+            Status::Boots => Color32::from_rgb(240, 177, 0),
+            Status::Nothing => Color32::from_rgb(251, 44, 54),
+            Status::Unknown => Color32::GRAY,
+        }
+    }
+
+    pub fn milestone(&self) -> Option<&str> {
+        (!self.version.is_empty() && !self.version.eq_ignore_ascii_case("unknown"))
+            .then_some(self.version.as_str())
+    }
+}
+
+fn download(mut progress: impl FnMut(Option<f32>, String)) -> Result<(), String> {
     progress(None, "Connecting to GitHub".into());
     let agent = ureq::Agent::config_builder()
         .timeout_global(Some(Duration::from_secs(60)))
@@ -52,13 +95,13 @@ pub fn download(mut progress: impl FnMut(Option<f32>, String)) -> Result<Reports
             format!("Downloading compatibility: {} KB", bytes.len() / 1024),
         );
     }
-    let reports = parse(&bytes, platform())?;
+    parse(&bytes, platform())?;
     progress(None, "Saving compatibility_data.json".into());
     let directory = user_directory().map_err(|error| format!("Could not locate user folder: {error}"))?;
     fs::create_dir_all(&directory).map_err(|error| format!("Could not create user folder: {error}"))?;
     let path = directory.join("compatibility_data.json");
     fs::write(&path, &bytes).map_err(|error| format!("Could not save {}: {error}", path.display()))?;
-    Ok(reports)
+    Ok(())
 }
 
 pub fn load_local() -> Result<Reports, String> {
@@ -82,48 +125,20 @@ fn platform() -> &'static str {
 }
 
 fn parse(bytes: &[u8], platform: &str) -> Result<Reports, String> {
-    let data: BTreeMap<String, BTreeMap<String, Report>> =
+    let data: BTreeMap<String, BTreeMap<String, Compatibility>> =
         serde_json::from_slice(bytes).map_err(|error| format!("Invalid compatibility data: {error}"))?;
     if data.is_empty() {
         return Err("Compatibility data is empty".into());
     }
     Ok(data
         .into_iter()
-        .map(|(serial, mut platforms)| {
-            let report = platforms.remove(platform);
-            let status = match report.as_ref().map(|report| report.status.as_str()) {
-                Some("status-playable") => "Playable",
-                Some("status-ingame") => "Ingame",
-                Some("status-menus") => "Menus",
-                Some("status-boots") => "Boots",
-                Some("status-nothing") => "Nothing",
-                _ => "Unknown",
-            }
-            .to_owned();
-            let milestone = report
-                .map(|report| report.version)
-                .filter(|version| !version.is_empty() && !version.eq_ignore_ascii_case("unknown"));
-            (serial, Compatibility { status, milestone })
-        })
+        .filter_map(|(serial, mut platforms)| platforms.remove(platform).map(|report| (serial, report)))
         .collect())
-}
-
-pub fn status_color(status: &str) -> egui::Color32 {
-    match status {
-        "Playable" => egui::Color32::from_rgb(0, 201, 81),
-        "Ingame" => egui::Color32::from_rgb(43, 127, 255),
-        "Menus" => egui::Color32::from_rgb(142, 81, 255),
-        "Boots" => egui::Color32::from_rgb(240, 177, 0),
-        "Nothing" => egui::Color32::from_rgb(251, 44, 54),
-        _ => egui::Color32::GRAY,
-    }
 }
 
 pub fn apply(titles: &mut [LoadedTitle], reports: &Reports) {
     for title in titles {
-        let report = reports.get(&title.title.serial);
-        title.compatibility = report.map(|report| report.status.clone());
-        title.title.milestone = report.and_then(|report| report.milestone.clone());
+        title.compatibility = reports.get(&title.title.serial).cloned().unwrap_or_default();
     }
 }
 
@@ -160,7 +175,7 @@ impl Updater {
             .name("compatibility-update".into())
             .spawn(move || {
                 let result = (|| {
-                    let reports = download(|fraction, message| {
+                    download(|fraction, message| {
                         let _ = sender.send(UpdateEvent::Progress(Progress {
                             title: "Updating compatibility".into(),
                             fraction,
@@ -168,10 +183,6 @@ impl Updater {
                         }));
                         ctx.request_repaint();
                     })?;
-                    let mut db = Db::connect().map_err(|error| error.to_string())?;
-                    db.create_tables().map_err(|error| error.to_string())?;
-                    db.save_compatibility(&reports)
-                        .map_err(|error| error.to_string())?;
                     LoadedTitles::try_load().map_err(|error| error.to_string())
                 })();
                 let _ = sender.send(UpdateEvent::Finished(result));

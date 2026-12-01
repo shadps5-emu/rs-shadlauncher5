@@ -84,10 +84,11 @@ impl SettingsWindow {
         self.general_window = GeneralWindow::new(state.config.audio.audio_backend);
     }
 
-    pub fn begin_custom_edit(&mut self, serial: &str, state: &State, config: Config) {
-        self.begin_edit(state);
+    pub fn begin_custom_edit(&mut self, serial: &str, launcher: &Launcher, config: Config) {
+        self.save_error = None;
         self.general_window = GeneralWindow::new(config.audio.audio_backend);
         self.draft.config = config;
+        self.draft.launcher = launcher.clone();
         self.custom_serial = Some(serial.to_owned());
         self.selected_tab = "General".into();
     }
@@ -96,10 +97,12 @@ impl SettingsWindow {
         self.selected_tab = tab.to_owned();
     }
 
-    fn save_current(&self) -> std::io::Result<()> {
+    fn save_current(&mut self, state: &State) -> std::io::Result<()> {
         match &self.custom_serial {
             Some(serial) => self.draft.config.save_custom(serial),
             None => {
+                self.draft.launcher.folders.clone_from(&state.launcher.folders);
+                self.draft.launcher.versions.clone_from(&state.launcher.versions);
                 self.draft.config.save()?;
                 self.draft.launcher.save()
             }
@@ -107,6 +110,10 @@ impl SettingsWindow {
     }
 
     pub fn show(&mut self, ui: &mut egui::Ui, state: &mut State, is_custom: bool) -> bool {
+        if !is_custom {
+            self.frontend_window.show_updates(ui, &mut state.launcher);
+            self.draft.launcher.update_channel = state.launcher.update_channel;
+        }
         if !self.open {
             return false;
         }
@@ -123,6 +130,104 @@ impl SettingsWindow {
             .collapsible(false)
             .show(ui.ctx(), |ui| {
                 egui::CentralPanel::default().show(ui, |ui| {
+                    // Reserve the footer before the tab content measures its available height.
+                    egui::Panel::bottom("footer").resizable(false).show(ui, |ui| {
+                        if let Some(error) = &self.save_error {
+                            ui.colored_label(ui.visuals().error_fg_color, error);
+                        }
+
+                        ui.horizontal(|ui| {
+                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Max), |ui| {
+                                let color = ui.visuals().selection;
+                                if ui
+                                    .add(
+                                        egui::Button::image_and_text(
+                                            egui::include_image!("../../../assets/save.svg"),
+                                            egui::RichText::new("Save").color(color.stroke.color),
+                                        )
+                                        .fill(color.bg_fill)
+                                        .image_tint_follows_text_color(true),
+                                    )
+                                    .clicked()
+                                {
+                                    match self.save_current(state) {
+                                        Ok(()) => {
+                                            saved = true;
+                                            self.save_error = None;
+                                            if let Some(serial) = &self.custom_serial {
+                                                if let Some(loaded) = state
+                                                    .loaded_titles
+                                                    .loaded_titles
+                                                    .iter_mut()
+                                                    .find(|loaded| &loaded.title.serial == serial)
+                                                {
+                                                    loaded.has_custom_config = true;
+                                                }
+                                            }
+                                            if self.custom_serial.is_none() {
+                                                state.config = self.draft.config.clone();
+                                                state.launcher = self.draft.launcher.clone();
+                                            }
+                                            self.open = false;
+                                        }
+                                        Err(err) => {
+                                            self.save_error =
+                                                Some(format!("Failed to save configuration: {err}"))
+                                        }
+                                    }
+                                };
+                                if ui
+                                    .add(
+                                        egui::Button::image_and_text(
+                                            egui::include_image!("../../../assets/check.svg"),
+                                            egui::RichText::new("Apply").color(color.stroke.color),
+                                        )
+                                        .image_tint_follows_text_color(true),
+                                    )
+                                    .clicked()
+                                {
+                                    match self.save_current(state) {
+                                        Ok(()) => {
+                                            saved = true;
+                                            self.save_error = None;
+                                            if let Some(serial) = &self.custom_serial {
+                                                if let Some(loaded) = state
+                                                    .loaded_titles
+                                                    .loaded_titles
+                                                    .iter_mut()
+                                                    .find(|loaded| &loaded.title.serial == serial)
+                                                {
+                                                    loaded.has_custom_config = true;
+                                                }
+                                            }
+                                            if self.custom_serial.is_none() {
+                                                state.config = self.draft.config.clone();
+                                                state.launcher = self.draft.launcher.clone();
+                                            }
+                                        }
+                                        Err(err) => {
+                                            self.save_error =
+                                                Some(format!("Failed to apply configuration: {err}"))
+                                        }
+                                    }
+                                }
+                                if ui
+                                    .add(
+                                        egui::Button::image_and_text(
+                                            egui::include_image!("../../../assets/cancel.svg"),
+                                            egui::RichText::new("Cancel").color(color.stroke.color),
+                                        )
+                                        .image_tint_follows_text_color(true),
+                                    )
+                                    .clicked()
+                                {
+                                    self.open = false;
+                                    self.draft.config = state.config.clone();
+                                    self.draft.launcher = state.launcher.clone();
+                                }
+                            });
+                        });
+                    });
                     ui.vertical(|ui| {
                         ui.horizontal(|ui| {
                             if ui
@@ -205,95 +310,6 @@ impl SettingsWindow {
                             "Experimental" => self.experimental_window.show(ui, &mut self.draft.config),
                             _ => {}
                         }
-                        if let Some(error) = &self.save_error {
-                            ui.colored_label(ui.visuals().error_fg_color, error);
-                        }
-                        egui::Panel::bottom("footer").show(ui, |ui| {
-                            ui.horizontal(|ui| {
-                                ui.with_layout(egui::Layout::right_to_left(egui::Align::Max), |ui| {
-                                    let color = ui.visuals().selection;
-                                    if ui
-                                        .add(
-                                            egui::Button::image_and_text(
-                                                egui::include_image!("../../../assets/save.svg"),
-                                                egui::RichText::new("Save").color(color.stroke.color),
-                                            )
-                                            .fill(color.bg_fill),
-                                        )
-                                        .clicked()
-                                    {
-                                        match self.save_current() {
-                                            Ok(()) => {
-                                                saved = true;
-                                                self.save_error = None;
-                                                if let Some(serial) = &self.custom_serial {
-                                                    if let Some(loaded) = state
-                                                        .loaded_titles
-                                                        .loaded_titles
-                                                        .iter_mut()
-                                                        .find(|loaded| &loaded.title.serial == serial)
-                                                    {
-                                                        loaded.has_custom_config = true;
-                                                    }
-                                                }
-                                                if self.custom_serial.is_none() {
-                                                    state.config = self.draft.config.clone();
-                                                    state.launcher = self.draft.launcher.clone();
-                                                }
-                                                self.open = false;
-                                            }
-                                            Err(err) => {
-                                                self.save_error =
-                                                    Some(format!("Failed to save configuration: {err}"))
-                                            }
-                                        }
-                                    };
-                                    if ui
-                                        .add(egui::Button::image_and_text(
-                                            egui::include_image!("../../../assets/check.svg"),
-                                            egui::RichText::new("Apply").color(color.stroke.color),
-                                        ))
-                                        .clicked()
-                                    {
-                                        match self.save_current() {
-                                            Ok(()) => {
-                                                saved = true;
-                                                self.save_error = None;
-                                                if let Some(serial) = &self.custom_serial {
-                                                    if let Some(loaded) = state
-                                                        .loaded_titles
-                                                        .loaded_titles
-                                                        .iter_mut()
-                                                        .find(|loaded| &loaded.title.serial == serial)
-                                                    {
-                                                        loaded.has_custom_config = true;
-                                                    }
-                                                }
-                                                if self.custom_serial.is_none() {
-                                                    state.config = self.draft.config.clone();
-                                                    state.launcher = self.draft.launcher.clone();
-                                                }
-                                            }
-                                            Err(err) => {
-                                                self.save_error =
-                                                    Some(format!("Failed to apply configuration: {err}"))
-                                            }
-                                        }
-                                    }
-                                    if ui
-                                        .add(egui::Button::image_and_text(
-                                            egui::include_image!("../../../assets/cancel.svg"),
-                                            egui::RichText::new("Cancel").color(color.stroke.color),
-                                        ))
-                                        .clicked()
-                                    {
-                                        self.open = false;
-                                        self.draft.config = state.config.clone();
-                                        self.draft.launcher = state.launcher.clone();
-                                    }
-                                });
-                            });
-                        });
                     });
                 });
             });

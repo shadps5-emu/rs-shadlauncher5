@@ -52,6 +52,7 @@ impl GraphicsWindow {
                     ui.add(
                         egui::Image::new(egui::include_image!("../../../assets/info.svg"))
                             .fit_to_exact_size(egui::vec2(16.0, 16.0))
+                            .tint(ui.visuals().text_color())
                             .sense(egui::Sense::hover()),
                     )
                     .on_hover_text(tooltip);

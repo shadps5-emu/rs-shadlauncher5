@@ -1,6 +1,8 @@
 use crate::config::storage::user_directory;
+use crate::library::compatibility::{self, Compatibility};
 use crate::library::title::Title;
 use rusqlite::{Connection, params};
+use std::collections::HashSet;
 use std::io::Cursor;
 use std::path::Path;
 
@@ -13,7 +15,7 @@ pub struct LoadedTitle {
     pub title: Title,
     pub icon: Option<std::sync::Arc<[u8]>>, // Only used when loading the icon at the launcher
     pub background: Option<std::sync::Arc<[u8]>>, // Only used when you click on a row
-    pub compatibility: Option<String>,
+    pub compatibility: Compatibility,
     pub playtime: Option<String>,
     pub has_custom_config: bool,
 }
@@ -37,12 +39,11 @@ impl LoadedTitles {
         let db = Db::connect()?;
         db.create_tables().map_err(std::io::Error::other)?;
         let mut titles = db.load_titles().map_err(std::io::Error::other)?;
-        // The portable cache may have been populated on a different OS
-        let reports = super::compatibility::load_local().unwrap_or_else(|error| {
+        let reports = compatibility::load_local().unwrap_or_else(|error| {
             eprintln!("Failed to load local compatibility: {error}");
-            super::compatibility::Reports::new()
+            compatibility::Reports::new()
         });
-        super::compatibility::apply(&mut titles, &reports);
+        compatibility::apply(&mut titles, &reports);
 
         Ok(Self {
             loaded_titles: titles,
@@ -61,9 +62,10 @@ impl Db {
 
     pub fn load_titles(&self) -> rusqlite::Result<Vec<LoadedTitle>> {
         let mut statement = self.conn.prepare(
-            "SELECT titles.serial, parent_dir, name, publisher_id, version, fw, app_type, category, app_path, patch_path, icon, supports_vr, supports_neo, COALESCE(NULLIF(c.status, ''), NULLIF(titles.compatibility, ''), 'Unknown'), playtime, NULLIF(c.milestone, '')
-                 FROM titles LEFT JOIN compatibility c ON titles.serial = c.serial
-                 ORDER BY name COLLATE NOCASE, titles.serial",
+            "SELECT serial, parent_dir, name, publisher_id, version, fw, app_type, category,
+                    app_path, patch_path, icon, supports_vr, supports_neo, playtime
+                 FROM titles
+                 ORDER BY name COLLATE NOCASE, serial",
         )?;
         statement
             .query_map([], |row| {
@@ -84,12 +86,10 @@ impl Db {
                         patch_path: row.get::<_, Option<String>>(9)?.map(Into::into),
                         supports_vr: row.get(11)?,
                         supports_neo: row.get(12)?,
-                        milestone: row.get(15)?,
                         ..Title::default()
                     },
                     icon: row.get::<_, Option<Vec<u8>>>(10)?.map(Into::into),
-                    compatibility: row.get(13)?,
-                    playtime: row.get(14)?,
+                    playtime: row.get(13)?,
                     has_custom_config: custom_config_dir
                         .join(format!("{}.json", row.get::<_, String>(0)?))
                         .is_file(),
@@ -153,21 +153,22 @@ impl Db {
             }
         }
 
-        transaction.commit()
-    }
-
-    pub fn save_compatibility(&mut self, reports: &super::compatibility::Reports) -> rusqlite::Result<()> {
-        let transaction = self.conn.transaction()?;
-        transaction.execute("DELETE FROM compatibility", [])?;
-        // Remove legacy statuses so missing reports stay unknown after restarting.
-        transaction.execute("UPDATE titles SET compatibility = NULL", [])?;
+        let scanned_serials: HashSet<_> = titles.iter().map(|title| title.serial.as_str()).collect();
+        let cached_serials = {
+            let mut statement = transaction.prepare("SELECT serial FROM titles")?;
+            statement
+                .query_map([], |row| row.get::<_, String>(0))?
+                .collect::<rusqlite::Result<Vec<_>>>()?
+        };
         {
-            let mut statement = transaction
-                .prepare("INSERT INTO compatibility (serial, status, milestone) VALUES (?1, ?2, ?3)")?;
-            for (serial, report) in reports {
-                statement.execute(params![serial, report.status, report.milestone])?;
+            let mut delete = transaction.prepare("DELETE FROM titles WHERE serial = ?1")?;
+            for serial in cached_serials {
+                if !scanned_serials.contains(serial.as_str()) {
+                    delete.execute([serial])?;
+                }
             }
         }
+
         transaction.commit()
     }
 
@@ -189,14 +190,8 @@ impl Db {
                      background      BLOB,
                      supports_vr     INTEGER NOT NULL,
                      supports_neo    INTEGER NOT NULL,
-                     compatibility   TEXT DEFAULT '',
                      playtime        TEXT DEFAULT ''
-                  );
-             CREATE TABLE IF NOT EXISTS compatibility (
-                 serial TEXT PRIMARY KEY,
-                 status TEXT NOT NULL,
-                 milestone TEXT
-             );",
+                  );",
         )
     }
 

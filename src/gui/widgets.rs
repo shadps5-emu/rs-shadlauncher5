@@ -1,45 +1,55 @@
-use crate::app::State;
 use crate::config::emulator::Config;
+use crate::config::launcher::Launcher;
 use crate::gui::windows::settings::SettingsWindow;
 use crate::library::cache::LoadedTitle;
+use crate::library::compatibility::{Compatibility, Status};
 use crate::library::title::Title;
 use eframe::egui;
-use eframe::egui::{Direction, Ui};
+use eframe::egui::{Direction, RichText, Ui};
 
 pub struct RowWidget;
 pub struct PanelWidget;
 
 impl RowWidget {
     pub fn icon(ui: &mut Ui, loaded_title: &LoadedTitle) {
-        if let Some(icon) = &loaded_title.icon {
-            ui.with_layout(
-                egui::Layout::centered_and_justified(Direction::LeftToRight)
-                    .with_main_align(egui::Align::Center),
-                |ui| {
+        let size = egui::Vec2::splat(55.0);
+        let corner_radius = 6;
+        ui.with_layout(
+            egui::Layout::centered_and_justified(Direction::LeftToRight).with_main_align(egui::Align::Center),
+            |ui| {
+                if let Some(icon) = &loaded_title.icon {
                     ui.add(
                         egui::Image::from_bytes(
                             format!("bytes://{}/icon.png", loaded_title.title.serial),
                             icon.clone(),
                         )
-                        .fit_to_exact_size(egui::vec2(55.0, 55.0))
-                        .corner_radius(6),
+                        .fit_to_exact_size(size)
+                        .corner_radius(corner_radius),
                     );
-                },
-            );
-        }
+                } else {
+                    let (rect, response) = ui.allocate_exact_size(size, egui::Sense::hover());
+                    ui.painter()
+                        .rect_filled(rect, corner_radius, ui.visuals().widgets.inactive.bg_fill);
+                    egui::Image::new(egui::include_image!("../assets/table/icon/questionmark.svg"))
+                        .tint(ui.visuals().text_color())
+                        .paint_at(ui, egui::Rect::from_center_size(rect.center(), egui::Vec2::splat(32.0)));
+                    response.on_hover_text("Icon unavailable");
+                }
+            },
+        );
     }
 
-    pub fn compatibility(ui: &mut Ui, status: Option<&str>) {
-        let status = status.filter(|status| !status.is_empty()).unwrap_or("Unknown");
+    pub fn compatibility(ui: &mut Ui, compatibility: &Compatibility) {
         ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
             ui.add_space(8.0);
             let (rect, _) = ui.allocate_exact_size(egui::vec2(12.0, 12.0), egui::Sense::hover());
-            ui.painter().circle_filled(
-                rect.center(),
-                5.0,
-                crate::library::compatibility::status_color(status),
+            ui.painter()
+                .circle_filled(rect.center(), 5.0, compatibility.color());
+            ui.add(
+                egui::Label::new(compatibility.label())
+                    .truncate()
+                    .selectable(false),
             );
-            ui.add(egui::Label::new(status).truncate().selectable(false));
         });
     }
 
@@ -50,21 +60,37 @@ impl RowWidget {
                 ui.add(
                     egui::Image::new(egui::include_image!("../assets/settings.svg"))
                         .fit_to_exact_size(egui::vec2(20.0, 20.0))
+                        .tint(ui.visuals().text_color())
                         .alt_text("Game-specific settings"),
                 )
                 .on_hover_text("Game-specific settings");
             }
-            ui.add(
-                egui::Label::new(str)
-                    .truncate()
-                    .halign(egui::Align::LEFT)
-                    .selectable(false),
-            );
+            if str.is_empty() {
+                ui.add(
+                    egui::Label::new(RichText::new("Unknown").italics())
+                        .truncate()
+                        .halign(egui::Align::LEFT)
+                        .selectable(false),
+                );
+            } else {
+                ui.add(
+                    egui::Label::new(str)
+                        .truncate()
+                        .halign(egui::Align::LEFT)
+                        .selectable(false),
+                );
+            }
         });
     }
 
-    pub fn region(ui: &mut Ui, content_id: &str) {
-        let (region, flag) = match content_id.get(..2) {
+    pub fn region(ui: &mut Ui, title: &Title) {
+        let (region, flag) = match title.publisher_id.get(..2) {
+            None if title.publisher_id.is_empty() => {
+                ("System App", egui::include_image!("../assets/table/regions/wr.svg"))
+            }
+            _ if title.serial.starts_with("NPXS") => {
+                ("System App", egui::include_image!("../assets/table/regions/wr.svg"))
+            }
             Some("UP" | "UB" | "UT" | "US") => {
                 ("USA", egui::include_image!("../assets/table/regions/us.svg"))
             }
@@ -111,10 +137,11 @@ impl RowWidget {
 
     pub fn dialog(
         ui: &mut Ui,
-        state: &State,
-        loaded_title: &LoadedTitle,
+        global_config: &Config,
+        launcher: &mut Launcher,
+        loaded_title: &mut LoadedTitle,
         custom_settings_window: &mut SettingsWindow,
-    ) {
+    ) -> bool {
         ui.menu_button("Launch", |ui| {
             if loaded_title.has_custom_config {
                 let _ = ui.button("Launch with game specific configs (default)");
@@ -124,7 +151,9 @@ impl RowWidget {
         });
         ui.menu_button("Open Folder", |ui| {
             let _ = ui.button("Game Folder");
-            let _ = ui.button("Update folder");
+            if loaded_title.title.patch_path.is_some() {
+                let _ = ui.button("Patch folder");
+            }
             let _ = ui.button("Log Folder");
             ui.menu_button("Save Data folder", |ui| {
                 let _ = ui.button("Unimplemented user 1");
@@ -140,7 +169,7 @@ impl RowWidget {
                 if ui.button("Configure Game-Specific settings").clicked() {
                     match Config::load_custom(serial) {
                         Ok(config) => {
-                            custom_settings_window.begin_custom_edit(serial, state, config);
+                            custom_settings_window.begin_custom_edit(serial, launcher, config);
                             custom_settings_window.open = true;
                             ui.close();
                         }
@@ -149,24 +178,22 @@ impl RowWidget {
                         }
                     }
                 }
-                // if ui.button("Delete Game-Specific settings").clicked() {
-                //     match Config::delete_custom(&loaded_title.title.serial) {
-                //         Ok(()) => {
-                //             // custom_config_serials.remove(&title.serial);
-                //             ui.ctx().request_repaint();
-                //             Ok(None)
-                //         }
-                //         Err(error) => {
-                //             eprintln!("Could not delete config: {error}");
-                //         }
-                //     }
-                // }
+                if ui.button("Delete Game-Specific settings").clicked() {
+                    match Config::delete_custom(&loaded_title.title.serial) {
+                        Ok(()) => {
+                            loaded_title.has_custom_config = false;
+                        }
+                        Err(error) => {
+                            eprintln!("Could not delete config: {error}");
+                        }
+                    }
+                }
             } else {
                 if ui
                     .button("Create Game-Specific config from Global settings")
                     .clicked()
                 {
-                    custom_settings_window.begin_custom_edit(serial, state, state.config.clone());
+                    custom_settings_window.begin_custom_edit(serial, launcher, global_config.clone());
                     custom_settings_window.open = true;
                     ui.close();
                 }
@@ -175,16 +202,25 @@ impl RowWidget {
                     .button("Create Game-Specific config from Default settings")
                     .clicked()
                 {
-                    custom_settings_window.begin_custom_edit(serial, state, Config::default());
+                    custom_settings_window.begin_custom_edit(serial, launcher, Config::default());
                     custom_settings_window.open = true;
                     ui.close();
                 }
             }
         });
-        let _ = ui.button("Add to favorites");
-        ui.menu_button("Add to folder", |ui| {
-            let _ = ui.button("TODO");
-        });
+        let serial = &loaded_title.title.serial;
+        let added = ui
+            .menu_button("Add to folder", |ui| folder_menu(ui, launcher, serial, false))
+            .inner
+            .unwrap_or(false);
+        let removed = launcher
+            .folders
+            .iter()
+            .any(|folder| folder.contains_title(serial))
+            && ui
+                .menu_button("Remove from folder", |ui| folder_menu(ui, launcher, serial, true))
+                .inner
+                .unwrap_or(false);
         let _ = ui.button("Cheats/Patches");
         let _ = ui.button("Trophy Viewer");
         ui.add_enabled(false, egui::Button::new("SFO Viewer"))
@@ -202,13 +238,69 @@ impl RowWidget {
             }
         });
         ui.menu_button("Delete", |ui| {
-            let _ = ui.button("TODO");
+            let _ = ui.button("Remove title from cache");
+            let _ = ui.button("Delete app folder");
+            if loaded_title.title.patch_path.is_some() {
+                let _ = ui.button("Delete patch folder");
+            }
         });
         ui.menu_button("Compatibility", |ui| {
-            let _ = ui.button("TODO");
+            if loaded_title.compatibility.status == Status::Unknown {
+                // in the future also check the log. If its a WIP version show dilaog promting to run on a release
+                let _ = ui.button("Submit a report");
+            } else {
+                let _ = ui.button("Update report");
+            }
         });
         ui.menu_button("ZAR compression", |ui| {
             let _ = ui.button("TODO");
         });
+        added || removed
     }
+}
+
+fn folder_menu(ui: &mut Ui, launcher: &mut Launcher, serial: &str, remove: bool) -> bool {
+    ui.set_width(175.0);
+    if launcher.folders.is_empty() {
+        ui.add(egui::Label::new("Create a folder using New + in the sidebar.").wrap());
+        return false;
+    }
+
+    let error_id = ui.scope_id().with(("folder_save_error", serial, remove));
+    let mut selected_folder = None;
+    for (index, folder) in launcher.folders.iter().enumerate() {
+        let already_added = folder.contains_title(serial);
+        if remove && !already_added {
+            continue;
+        }
+        if ui
+            .add_enabled(remove || !already_added, egui::Button::new(&folder.name).truncate())
+            .on_disabled_hover_text("Already in this folder")
+            .clicked()
+        {
+            selected_folder = Some(index);
+        }
+    }
+
+    if let Some(index) = selected_folder {
+        let result = if remove {
+            launcher.remove_title_from_folder(index, serial)
+        } else {
+            launcher.add_title_to_folder(index, serial)
+        };
+        match result {
+            Ok(()) => {
+                ui.data_mut(|data| data.remove::<String>(error_id));
+                ui.close();
+                return true;
+            }
+            Err(error) => ui.data_mut(|data| {
+                data.insert_temp(error_id, format!("Could not save the folder: {error}"));
+            }),
+        }
+    }
+    if let Some(error) = ui.data(|data| data.get_temp::<String>(error_id)) {
+        ui.add(egui::Label::new(egui::RichText::new(error).color(ui.visuals().error_fg_color)).wrap());
+    }
+    false
 }

@@ -1,6 +1,10 @@
 use crate::app::State;
+use crate::config::launcher::Launcher;
+use crate::gui::game_log::{GameLog, StopAction};
 use crate::gui::menubar::settings::Settings;
+use crate::gui::table::Table;
 use crate::gui::windows::version_manager::VersionManager;
+use crate::versions::version_label;
 use eframe::egui;
 use eframe::egui::ImageSource;
 
@@ -11,16 +15,57 @@ pub struct Toolbar {
 }
 
 impl Toolbar {
-    pub fn show(&mut self, ui: &mut egui::Ui, state: &mut State) -> bool {
+    pub fn show(
+        &mut self,
+        ui: &mut egui::Ui,
+        state: &mut State,
+        table: &mut Table,
+        game_log: &mut GameLog,
+    ) -> bool {
         state.is_busy = state.scan.is_running() || state.compatibility.is_running();
         egui::Panel::top("toolbar").show(ui, |ui| {
             ui.horizontal_top(|ui| {
                 ui.group(|ui| {
                     ui.horizontal(|ui| {
-                        button(ui, "Play", egui::include_image!("../assets/toolbar/play.svg"));
-                        button(ui, "Pause", egui::include_image!("../assets/toolbar/pause.svg"));
-                        button(ui, "Stop", egui::include_image!("../assets/toolbar/stop.svg"));
-                        button(ui, "Restart", egui::include_image!("../assets/toolbar/restart.svg"));
+                        let play = !game_log.is_running() && table.selected_title(state).is_some();
+                        let resume = game_log.can_resume();
+                        if playback_button(
+                            ui,
+                            play || resume,
+                            if resume { "Resume" } else { "Play" },
+                            egui::include_image!("../assets/toolbar/play.svg"),
+                        ) {
+                            if resume {
+                                game_log.resume();
+                            } else if let Some(title) = table.selected_title(state) {
+                                table.stop_background_music();
+                                game_log.launch(title, &state.launcher.versions);
+                            }
+                        }
+                        if playback_button(
+                            ui,
+                            game_log.can_pause(),
+                            "Pause",
+                            egui::include_image!("../assets/toolbar/pause.svg"),
+                        ) {
+                            game_log.pause();
+                        }
+                        if playback_button(
+                            ui,
+                            game_log.can_stop(),
+                            "Stop",
+                            egui::include_image!("../assets/toolbar/stop.svg"),
+                        ) {
+                            game_log.stop(StopAction::Stop);
+                        }
+                        if playback_button(
+                            ui,
+                            game_log.can_stop(),
+                            "Restart",
+                            egui::include_image!("../assets/toolbar/restart.svg"),
+                        ) {
+                            game_log.stop(StopAction::Restart);
+                        }
                     });
                 });
                 ui.add(egui::Separator::default().vertical().shrink(8.0));
@@ -84,16 +129,7 @@ impl Toolbar {
                         |ui| {
                             ui.spacing_mut().item_spacing.y = gap;
 
-                            ui.add_enabled_ui(false, |ui| {
-                                egui::ComboBox::from_id_salt("installed_versions")
-                                    .width(width)
-                                    .selected_text("None")
-                                    .show_ui(ui, |ui| {
-                                        ui.label("No versions installed");
-                                    })
-                                    .response
-                                    .on_disabled_hover_text("No installed version found");
-                            });
+                            version_selector(ui, &mut state.launcher, width);
 
                             if ui
                                 .add_sized([width, control_height], egui::Button::new(label))
@@ -125,8 +161,58 @@ impl Toolbar {
     }
 }
 
+fn playback_button(ui: &mut egui::Ui, enabled: bool, label: &str, image: ImageSource) -> bool {
+    ui.add_enabled_ui(enabled, |ui| button(ui, label, image))
+        .inner
+        .on_disabled_hover_text(label)
+        .clicked()
+}
+
+fn version_selector(ui: &mut egui::Ui, launcher: &mut Launcher, width: f32) {
+    let versions = &launcher.versions.installed_version;
+    let selected = launcher.versions.default_installation();
+    let name = selected.map_or("None", |version| version_label(&version.name));
+    let mut choice = None;
+    let response = ui
+        .add_enabled_ui(versions.iter().any(|version| !version.default), |ui| {
+            egui::ComboBox::from_id_salt("installed_versions")
+                .width(width)
+                .truncate()
+                .selected_text(name)
+                .show_ui(ui, |ui| {
+                    for (index, version) in versions
+                        .iter()
+                        .enumerate()
+                        .filter(|(_, version)| !version.default)
+                    {
+                        if ui.selectable_label(false, version_label(&version.name)).clicked() {
+                            choice = Some(index);
+                            ui.close();
+                        }
+                    }
+                })
+                .response
+        })
+        .inner;
+    if selected.is_some() {
+        response.on_hover_text(name).on_disabled_hover_text(name);
+    } else if versions.is_empty() {
+        response.on_disabled_hover_text("No installed version found");
+    }
+
+    if let Some(index) = choice {
+        if let Err(error) = launcher.set_default_version(index) {
+            eprintln!("Could not save the default version: {error}");
+        }
+        ui.ctx().request_repaint();
+    }
+}
+
 fn button(ui: &mut egui::Ui, hover: &str, image: ImageSource) -> egui::response::Response {
     let size = egui::vec2(48.0, 48.0);
-    ui.add(egui::Button::image(egui::Image::new(image).fit_to_exact_size(size)))
-        .on_hover_text(hover)
+    ui.add(
+        egui::Button::image(egui::Image::new(image).fit_to_exact_size(size))
+            .image_tint_follows_text_color(true),
+    )
+    .on_hover_text(hover)
 }

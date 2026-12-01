@@ -6,6 +6,7 @@ license = "GPL-2"
 
 [dependencies]
 eframe = { version = "0.37", default-features = false, features = [
+    "clipboard",
     "glow",
     "default_fonts",
     "x11",
@@ -16,20 +17,27 @@ serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
 alto = "3.0.4"
 rfd = "0.18.0"
-sdl3 = { version = "0.22.1", features = ["build-from-source-static"] }
+sdl3 = { version = "0.23.0", features = ["build-from-source-static"] }
 sdl3-sys = "0.7.3"
 ash = "0.38.0"
 open = "5.4.5"
 rusqlite = { version = "0.43.0", features = ["bundled"] }
-image = "0.25.10"
+image = { version = "0.25.10", default-features = false, features = ["png"] }
 ureq = "3.5.2"
 ring = "0.17.14"
+octocrab = { version = "0.54.9", default-features = false, features = ["default-client", "follow-redirect", "rustls", "rustls-ring"] }
+tokio = { version = "1.54.1", features = ["net", "rt", "time"] }
+http-body-util = "0.1.5"
+tempfile = "3.27.0"
+zip = { version = "9.9.0", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2-metal = { version = "0.3.2", default-features = false, features = ["MTLDevice"] }
 
 [build-dependencies]
-cc = "1.11.2"
+cc = "1.12.0"
+[target.'cfg(windows)'.build-dependencies]
+winres = "0.1.12"
 
 [package.metadata.appimage]
 icon = "src/assets/icon.png"

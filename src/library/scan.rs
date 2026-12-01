@@ -2,7 +2,6 @@ use crate::config::emulator::Config;
 use crate::gui::windows::progress;
 use crate::gui::windows::progress::Progress;
 use crate::library::cache::{Db, LoadedTitles};
-use crate::library::compatibility;
 use crate::library::title::{Title, find_background, find_icon};
 use crate::sfo::parse_param::attribute::{supports_neo, supports_vr};
 use crate::sfo::reader::read_sfo;
@@ -116,14 +115,6 @@ impl Scan {
         config: &Config,
         mut progress: impl FnMut(Option<f32>, String),
     ) -> Result<Vec<Title>, String> {
-        if !config
-            .general
-            .install_dirs
-            .iter()
-            .any(|directory| directory.enabled)
-        {
-            return Err("No game folders found or enabled. Add or enable a folder in Settings -> Paths, then Save or Apply before refreshing.".into());
-        }
         let mut titles: BTreeMap<String, Title> = BTreeMap::new();
 
         progress(None, "Finding game folders".into());
@@ -134,19 +125,24 @@ impl Scan {
             }
 
             if directory.path.as_os_str().is_empty() {
-                return Err(
-                    "An enabled game folder has no path. Choose a folder in Settings -> Paths.".into()
-                );
+                eprintln!("Skipping an enabled game folder with no path.");
+                continue;
             }
-            let entries = fs::read_dir(&directory.path).map_err(|error| {
-                format!("Could not read game folder {}: {error}", directory.path.display())
-            })?;
+            let entries = match fs::read_dir(&directory.path) {
+                Ok(entries) => entries,
+                Err(error) => {
+                    eprintln!("Could not read game folder {}: {error}", directory.path.display());
+                    continue;
+                }
+            };
 
             for entry in entries {
-                let entry = entry.map_err(|error| {
-                    format!("Could not read an entry in {}: {error}", directory.path.display())
-                })?;
-                folders.push((directory.path.clone(), entry.path()));
+                match entry {
+                    Ok(entry) => folders.push((directory.path.clone(), entry.path())),
+                    Err(error) => {
+                        eprintln!("Could not read an entry in {}: {error}", directory.path.display())
+                    }
+                }
             }
         }
         let total = folders.len();
@@ -211,10 +207,6 @@ impl Scan {
             }
         }
 
-        if titles.is_empty() {
-            return Err("No valid titles found. In Settings → Paths, select the folder containing your extracted game folders. Each game must contain sce_sys/param.sfo. The existing cache was kept.".into());
-        }
-
         progress(None, "Finding title artwork".into());
         // Choose artwork after scanning so folder order cannot change the result.
         for title in titles.values_mut() {
@@ -231,8 +223,6 @@ impl Scan {
         }
         let titles: Vec<Title> = titles.into_values().collect();
 
-        progress(None, "Reading local compatibility data".into());
-        let reports = compatibility::load_local()?;
         let mut db = Db::connect().map_err(|error| format!("Failed to open cache: {error}"))?;
         db.create_tables()
             .map_err(|error| format!("Failed to create cache tables: {error}"))?;
@@ -243,8 +233,6 @@ impl Scan {
             );
         })
         .map_err(|error| format!("Failed to save titles: {error}"))?;
-        db.save_compatibility(&reports)
-            .map_err(|error| format!("Failed to cache compatibility: {error}"))?;
         progress(None, "Loading the updated table".into());
 
         Ok(titles)
