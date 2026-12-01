@@ -2,6 +2,7 @@ use crate::config::storage::user_directory;
 use crate::library::compatibility::{self, Compatibility};
 use crate::library::title::Title;
 use rusqlite::{Connection, params};
+use std::collections::HashSet;
 use std::io::Cursor;
 use std::path::Path;
 
@@ -149,6 +150,22 @@ impl Db {
                     title.supports_neo,
                 ])?;
                 progress(index + 1, titles.len());
+            }
+        }
+
+        let scanned_serials: HashSet<_> = titles.iter().map(|title| title.serial.as_str()).collect();
+        let cached_serials = {
+            let mut statement = transaction.prepare("SELECT serial FROM titles")?;
+            statement
+                .query_map([], |row| row.get::<_, String>(0))?
+                .collect::<rusqlite::Result<Vec<_>>>()?
+        };
+        {
+            let mut delete = transaction.prepare("DELETE FROM titles WHERE serial = ?1")?;
+            for serial in cached_serials {
+                if !scanned_serials.contains(serial.as_str()) {
+                    delete.execute([serial])?;
+                }
             }
         }
 

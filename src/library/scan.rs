@@ -115,14 +115,6 @@ impl Scan {
         config: &Config,
         mut progress: impl FnMut(Option<f32>, String),
     ) -> Result<Vec<Title>, String> {
-        if !config
-            .general
-            .install_dirs
-            .iter()
-            .any(|directory| directory.enabled)
-        {
-            return Err("No game folders found or enabled. Add or enable a folder in Settings -> Paths, then Save or Apply before refreshing.".into());
-        }
         let mut titles: BTreeMap<String, Title> = BTreeMap::new();
 
         progress(None, "Finding game folders".into());
@@ -133,19 +125,24 @@ impl Scan {
             }
 
             if directory.path.as_os_str().is_empty() {
-                return Err(
-                    "An enabled game folder has no path. Choose a folder in Settings -> Paths.".into()
-                );
+                eprintln!("Skipping an enabled game folder with no path.");
+                continue;
             }
-            let entries = fs::read_dir(&directory.path).map_err(|error| {
-                format!("Could not read game folder {}: {error}", directory.path.display())
-            })?;
+            let entries = match fs::read_dir(&directory.path) {
+                Ok(entries) => entries,
+                Err(error) => {
+                    eprintln!("Could not read game folder {}: {error}", directory.path.display());
+                    continue;
+                }
+            };
 
             for entry in entries {
-                let entry = entry.map_err(|error| {
-                    format!("Could not read an entry in {}: {error}", directory.path.display())
-                })?;
-                folders.push((directory.path.clone(), entry.path()));
+                match entry {
+                    Ok(entry) => folders.push((directory.path.clone(), entry.path())),
+                    Err(error) => {
+                        eprintln!("Could not read an entry in {}: {error}", directory.path.display())
+                    }
+                }
             }
         }
         let total = folders.len();
@@ -208,10 +205,6 @@ impl Scan {
                 title.app_path = Some(title_path);
                 title.parent_dir = parent_dir;
             }
-        }
-
-        if titles.is_empty() {
-            return Err("No valid titles found. In Settings → Paths, select the folder containing your extracted game folders. Each game must contain sce_sys/param.sfo. The existing cache was kept.".into());
         }
 
         progress(None, "Finding title artwork".into());
