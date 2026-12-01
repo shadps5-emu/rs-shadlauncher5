@@ -7,6 +7,7 @@ use crate::library::compatibility::{Compatibility, Status};
 use crate::library::title::Title;
 use eframe::egui;
 use eframe::egui::{Direction, RichText, Ui};
+use std::path::Path;
 
 pub struct RowWidget;
 pub struct PanelWidget;
@@ -156,17 +157,14 @@ impl RowWidget {
             .inner
             .flatten();
         ui.menu_button("Open Folder", |ui| {
-            let _ = ui.button("Game Folder");
-            if loaded_title.title.patch_path.is_some() {
-                let _ = ui.button("Patch folder");
+            let title = &loaded_title.title;
+            open_folder_button(ui, "Game Folder", title.app_path.as_deref());
+            if let Some(path) = title.patch_path.as_deref() {
+                open_folder_button(ui, "Patch folder", Some(path));
             }
             let _ = ui.button("Log Folder");
-            ui.menu_button("Save Data folder", |ui| {
-                let _ = ui.button("Unimplemented user 1");
-                let _ = ui.button("Unimplemented user 2");
-                let _ = ui.button("Unimplemented user 3");
-                let _ = ui.button("Unimplemented user 4");
-            });
+            ui.add_enabled(false, egui::Button::new("Save Data folder"))
+                .on_disabled_hover_text("Coming soon");
         });
         ui.menu_button("Game Specific Settings", |ui| {
             let serial = &loaded_title.title.serial;
@@ -262,6 +260,19 @@ impl RowWidget {
             let _ = ui.button("TODO");
         });
         (added || removed, launch)
+    }
+}
+
+fn open_folder_button(ui: &mut Ui, label: &str, path: Option<&Path>) {
+    if ui.add_enabled(path.is_some(), egui::Button::new(label)).clicked()
+        && let Some(path) = path
+    {
+        if !path.is_dir() {
+            eprintln!("Folder is unavailable: {}", path.display());
+        } else if let Err(error) = open::that_detached(path) {
+            eprintln!("Could not open folder {}: {error}", path.display());
+        }
+        ui.close();
     }
 }
 
