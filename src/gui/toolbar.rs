@@ -210,6 +210,9 @@ fn version_selector(ui: &mut egui::Ui, launcher: &mut Launcher, width: f32) {
 
 fn button(ui: &mut egui::Ui, hover: &str, image: ImageSource) -> egui::response::Response {
     let size = egui::vec2(48.0, 48.0);
-    ui.add(egui::Button::image(egui::Image::new(image).fit_to_exact_size(size)))
-        .on_hover_text(hover)
+    ui.add(
+        egui::Button::image(egui::Image::new(image).fit_to_exact_size(size))
+            .image_tint_follows_text_color(true),
+    )
+    .on_hover_text(hover)
 }

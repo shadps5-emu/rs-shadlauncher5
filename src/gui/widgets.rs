@@ -60,6 +60,7 @@ impl RowWidget {
                 ui.add(
                     egui::Image::new(egui::include_image!("../assets/settings.svg"))
                         .fit_to_exact_size(egui::vec2(20.0, 20.0))
+                        .tint(ui.visuals().text_color())
                         .alt_text("Game-specific settings"),
                 )
                 .on_hover_text("Game-specific settings");

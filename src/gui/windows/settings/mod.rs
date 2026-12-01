@@ -145,7 +145,8 @@ impl SettingsWindow {
                                             egui::include_image!("../../../assets/save.svg"),
                                             egui::RichText::new("Save").color(color.stroke.color),
                                         )
-                                        .fill(color.bg_fill),
+                                        .fill(color.bg_fill)
+                                        .image_tint_follows_text_color(true),
                                     )
                                     .clicked()
                                 {
@@ -176,10 +177,13 @@ impl SettingsWindow {
                                     }
                                 };
                                 if ui
-                                    .add(egui::Button::image_and_text(
-                                        egui::include_image!("../../../assets/check.svg"),
-                                        egui::RichText::new("Apply").color(color.stroke.color),
-                                    ))
+                                    .add(
+                                        egui::Button::image_and_text(
+                                            egui::include_image!("../../../assets/check.svg"),
+                                            egui::RichText::new("Apply").color(color.stroke.color),
+                                        )
+                                        .image_tint_follows_text_color(true),
+                                    )
                                     .clicked()
                                 {
                                     match self.save_current(state) {
@@ -208,10 +212,13 @@ impl SettingsWindow {
                                     }
                                 }
                                 if ui
-                                    .add(egui::Button::image_and_text(
-                                        egui::include_image!("../../../assets/cancel.svg"),
-                                        egui::RichText::new("Cancel").color(color.stroke.color),
-                                    ))
+                                    .add(
+                                        egui::Button::image_and_text(
+                                            egui::include_image!("../../../assets/cancel.svg"),
+                                            egui::RichText::new("Cancel").color(color.stroke.color),
+                                        )
+                                        .image_tint_follows_text_color(true),
+                                    )
                                     .clicked()
                                 {
                                     self.open = false;
