@@ -156,10 +156,6 @@ impl UpdateWindow {
         if !self.open {
             return;
         }
-        if let Some(notice) = self.notice {
-            show_notice(ui.ctx(), &mut self.open, notice);
-            return;
-        }
         let installing = self.phase == Phase::Installing;
         if installing && ui.ctx().input(|input| input.viewport().close_requested()) {
             ui.ctx().send_viewport_cmd(egui::ViewportCommand::CancelClose);
@@ -167,7 +163,7 @@ impl UpdateWindow {
         let mut open = self.open;
         let mut download = false;
         let mut retry = false;
-        let mut cancel = false;
+        let mut dismiss = false;
         let mut window = egui::Window::new("Update Launcher")
             .auto_sized()
             .default_size(egui::vec2(560.0, 0.0))
@@ -177,6 +173,9 @@ impl UpdateWindow {
             window = window.open(&mut open);
         }
         window.show(ui.ctx(), |ui| {
+            if let Some(notice) = self.notice {
+                ui.add(egui::Label::new(notice).wrap());
+            }
             if let Some(update) = &self.update {
                 egui::Grid::new("launcher_update_versions")
                     .spacing([16.0, 6.0])
@@ -245,10 +244,13 @@ impl UpdateWindow {
                 } else if self.update.is_some() {
                     download = ui.add_enabled(can_update, egui::Button::new("Update")).clicked();
                 }
-                cancel = ui.add_enabled(!installing, egui::Button::new("Cancel")).clicked();
+                let dismiss_label = if self.notice.is_some() { "Close" } else { "Cancel" };
+                dismiss = ui
+                    .add_enabled(!installing, egui::Button::new(dismiss_label))
+                    .clicked();
             });
         });
-        if !installing && (cancel || !open || ui.ctx().input(|input| input.key_pressed(egui::Key::Escape))) {
+        if !installing && (dismiss || !open || ui.ctx().input(|input| input.key_pressed(egui::Key::Escape))) {
             self.cancel.store(true, Ordering::Relaxed);
             self.receiver = None;
             self.phase = Phase::Idle;
@@ -269,27 +271,6 @@ impl UpdateWindow {
                 });
             }
         }
-    }
-}
-
-fn show_notice(ctx: &egui::Context, open: &mut bool, notice: &str) {
-    let mut close = false;
-    egui::Window::new("Launcher Update")
-        .id(egui::Id::unique("launcher_update_notice"))
-        .open(open)
-        .collapsible(false)
-        .auto_sized()
-        .default_width(420.0)
-        .max_width(420.0)
-        .show(ctx, |ui| {
-            ui.add(egui::Label::new(notice).wrap());
-            ui.add_space(8.0);
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
-                close = ui.button("OK").clicked();
-            });
-        });
-    if close || ctx.input(|input| input.key_pressed(egui::Key::Escape)) {
-        *open = false;
     }
 }
 
