@@ -1,5 +1,6 @@
 use crate::config::emulator::Config;
 use crate::config::launcher::Launcher;
+use crate::emulation::process::LaunchConfig;
 use crate::gui::windows::settings::SettingsWindow;
 use crate::library::cache::LoadedTitle;
 use crate::library::compatibility::{Compatibility, Status};
@@ -133,14 +134,27 @@ impl RowWidget {
         launcher: &mut Launcher,
         loaded_title: &mut LoadedTitle,
         custom_settings_window: &mut SettingsWindow,
-    ) -> bool {
-        ui.menu_button("Launch", |ui| {
-            if loaded_title.has_custom_config {
-                let _ = ui.button("Launch with game specific configs (default)");
-            }
-            let _ = ui.button("Launch with global configs only");
-            let _ = ui.button("Launch with default settings");
-        });
+        can_launch: bool,
+    ) -> (bool, Option<LaunchConfig>) {
+        let launch = ui
+            .menu_button("Launch", |ui| {
+                for (label, config) in [
+                    ("Launch with game specific configs (default)", LaunchConfig::PerGame),
+                    ("Launch with global configs only", LaunchConfig::Global),
+                    ("Launch with default settings", LaunchConfig::Clean),
+                ] {
+                    if matches!(config, LaunchConfig::PerGame) && !loaded_title.has_custom_config {
+                        continue;
+                    }
+                    if ui.add_enabled(can_launch, egui::Button::new(label)).clicked() {
+                        ui.close();
+                        return Some(config);
+                    }
+                }
+                None
+            })
+            .inner
+            .flatten();
         ui.menu_button("Open Folder", |ui| {
             let _ = ui.button("Game Folder");
             if loaded_title.title.patch_path.is_some() {
@@ -247,7 +261,7 @@ impl RowWidget {
         ui.menu_button("ZAR compression", |ui| {
             let _ = ui.button("TODO");
         });
-        added || removed
+        (added || removed, launch)
     }
 }
 

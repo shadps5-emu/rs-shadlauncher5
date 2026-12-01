@@ -1,4 +1,5 @@
 use crate::app::State;
+use crate::emulation::process::LaunchConfig;
 use crate::gui::game_log::GameLog;
 use crate::gui::widgets::RowWidget;
 use crate::gui::windows::settings::SettingsWindow;
@@ -158,8 +159,8 @@ impl Table {
                         });
 
                         let response = row.response();
-                        let launch = response.double_clicked();
-                        if response.clicked() || response.secondary_clicked() || launch {
+                        let mut launch = response.double_clicked().then_some(LaunchConfig::PerGame);
+                        if response.clicked() || response.secondary_clicked() || launch.is_some() {
                             let title = &loaded.title;
                             let selection_changed = self.selected.as_deref() != Some(&title.serial);
                             if selection_changed {
@@ -171,10 +172,8 @@ impl Table {
                                     });
                             }
                             ctx.request_repaint();
-                            if launch {
-                                self.sound.stop();
-                                game_log.launch(title, &state.launcher.versions);
-                            } else if state.launcher.play_background_music
+                            if launch.is_none()
+                                && state.launcher.play_background_music
                                 && !game_log.is_running()
                                 && (selection_changed || !self.sound.active)
                             {
@@ -182,14 +181,22 @@ impl Table {
                             }
                         }
                         response.context_menu(|ui| {
-                            folders_changed |= RowWidget::dialog(
+                            let (changed, config) = RowWidget::dialog(
                                 ui,
                                 &state.config,
                                 &mut state.launcher,
                                 loaded,
                                 &mut self.custom_settings_window,
+                                !game_log.is_running(),
                             );
+                            folders_changed |= changed;
+                            launch = config.or(launch);
                         });
+                        if let Some(config) = launch {
+                            self.sound.stop();
+                            game_log.launch(&loaded.title, &state.launcher.versions, config);
+                            ctx.request_repaint();
+                        }
                     });
                 });
         });
