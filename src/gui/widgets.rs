@@ -40,47 +40,39 @@ impl RowWidget {
     }
 
     pub fn compatibility(ui: &mut Ui, compatibility: &Compatibility) {
-        ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
-            ui.add_space(8.0);
-            let (rect, _) = ui.allocate_exact_size(egui::vec2(12.0, 12.0), egui::Sense::hover());
-            ui.painter()
-                .circle_filled(rect.center(), 5.0, compatibility.color());
-            ui.add(
-                egui::Label::new(compatibility.label())
-                    .truncate()
-                    .selectable(false),
-            );
-        });
+        ui.add_space(8.0);
+        let (rect, _) = ui.allocate_exact_size(egui::vec2(12.0, 12.0), egui::Sense::hover());
+        ui.painter()
+            .circle_filled(rect.center(), 5.0, compatibility.color());
+        ui.add(
+            egui::Label::new(compatibility.label())
+                .truncate()
+                .selectable(false),
+        );
     }
 
-    pub fn label(ui: &mut Ui, str: &str, is_custom: bool) {
-        ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
-            ui.add_space(8.0);
-            if is_custom {
-                ui.add(
-                    egui::Image::new(egui::include_image!("../assets/settings.svg"))
-                        .fit_to_exact_size(egui::vec2(20.0, 20.0))
-                        .tint(ui.visuals().text_color())
-                        .alt_text("Game-specific settings"),
-                )
-                .on_hover_text("Game-specific settings");
-            }
-            if str.is_empty() {
-                ui.add(
-                    egui::Label::new(RichText::new("Unknown").italics())
-                        .truncate()
-                        .halign(egui::Align::LEFT)
-                        .selectable(false),
-                );
-            } else {
-                ui.add(
-                    egui::Label::new(str)
-                        .truncate()
-                        .halign(egui::Align::LEFT)
-                        .selectable(false),
-                );
-            }
-        });
+    pub fn label(ui: &mut Ui, text: &str, is_custom: bool) {
+        ui.add_space(8.0);
+        if is_custom {
+            ui.add(
+                egui::Image::new(egui::include_image!("../assets/settings.svg"))
+                    .fit_to_exact_size(egui::vec2(20.0, 20.0))
+                    .tint(ui.visuals().text_color())
+                    .alt_text("Game-specific settings"),
+            )
+            .on_hover_text("Game-specific settings");
+        }
+        let text = if text.is_empty() {
+            RichText::new("Unknown").italics()
+        } else {
+            RichText::new(text)
+        };
+        ui.add(
+            egui::Label::new(text)
+                .truncate()
+                .halign(egui::Align::LEFT)
+                .selectable(false),
+        );
     }
 
     pub fn region(ui: &mut Ui, title: &Title) {

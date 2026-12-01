@@ -574,7 +574,6 @@ fn download_versions(
 fn version_table<'a>(ui: &'a mut egui::Ui, id: &str) -> TableBuilder<'a> {
     TableBuilder::new(ui)
         .id_salt(id)
-        .striped(true)
         .cell_layout(egui::Layout::left_to_right(egui::Align::Center))
         .auto_shrink(false)
 }

@@ -5,14 +5,14 @@ edition = "2024"
 license = "GPL-2"
 
 [dependencies]
-eframe = { version = "0.37", default-features = false, features = [
+eframe = { version = "0.38.0", default-features = false, features = [
     "clipboard",
     "glow",
     "default_fonts",
     "x11",
     "wayland",
 ] }
-egui_extras = { version = "0.37.0", default-features = false, features = ["svg", "image", "file"] }
+egui_extras = { version = "0.38.0", default-features = false, features = ["svg", "image", "file"] }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
 alto = "3.0.4"

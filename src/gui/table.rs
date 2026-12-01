@@ -62,7 +62,6 @@ impl Table {
             table_visuals(ui);
             let ctx = ui.ctx().clone();
             let mut table = TableBuilder::new(ui)
-                .striped(true)
                 .resizable(true)
                 .sense(egui::Sense::click())
                 .cell_layout(egui::Layout::left_to_right(egui::Align::Center))
@@ -97,17 +96,15 @@ impl Table {
                             continue;
                         }
                         header.col(|ui| {
-                            ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                                ui.add_space(8.0);
-                                if sortable {
-                                    if ui.add(self.sorting.header(column, label)).clicked() {
-                                        self.sorting.select_column(column);
-                                        self.sort_titles(state);
-                                    }
-                                } else {
-                                    ui.add(egui::Label::new(label).truncate().selectable(false));
+                            ui.add_space(8.0);
+                            if sortable {
+                                if ui.add(self.sorting.header(column, label)).clicked() {
+                                    self.sorting.select_column(column);
+                                    self.sort_titles(state);
                                 }
-                            });
+                            } else {
+                                ui.add(egui::Label::new(label).truncate().selectable(false));
+                            }
                         });
                     }
                 })
@@ -204,7 +201,7 @@ impl Table {
         if state.launcher.show_background_image {
             if let Some(background) = &self.background {
                 let rect = ui.max_rect();
-                let size = background.size_vec2();
+                let size = background.resolution_vec2();
                 let scale = (rect.width() / size.x).max(rect.height() / size.y);
                 let uv = egui::Rect::from_center_size(egui::pos2(0.5, 0.5), rect.size() / (size * scale));
                 let opacity = state.launcher.background_image_opacity.min(100) as f32 / 100.0;
