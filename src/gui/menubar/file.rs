@@ -1,8 +1,11 @@
 use eframe::egui;
 use eframe::egui::Button;
+use crate::gui::windows::file::FileWindow;
 
 #[derive(Default)]
-pub struct File;
+pub struct File {
+    file_window: FileWindow
+}
 
 impl File {
     pub fn show(&mut self, ui: &mut egui::Ui) {
@@ -17,7 +20,7 @@ impl File {
                 )
                 .clicked()
             {
-                ui.send_viewport_cmd(egui::ViewportCommand::Close);
+                self.file_window.open = true;
             }
             if ui
                 .add(
@@ -32,5 +35,6 @@ impl File {
                 ui.send_viewport_cmd(egui::ViewportCommand::Close);
             }
         });
+        self.file_window.show(ui)
     }
 }
