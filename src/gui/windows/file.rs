@@ -7,8 +7,8 @@ pub struct FileWindow {
 
 impl FileWindow {
     pub fn show(&mut self, ui: &mut egui::Ui) {
-        if ! self.open {
-            return
+        if !self.open {
+            return;
         }
 
         egui::Window::new("Install PKGs")
@@ -20,4 +20,3 @@ impl FileWindow {
             });
     }
 }
-

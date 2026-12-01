@@ -1,10 +1,10 @@
+use crate::gui::windows::file::FileWindow;
 use eframe::egui;
 use eframe::egui::Button;
-use crate::gui::windows::file::FileWindow;
 
 #[derive(Default)]
 pub struct File {
-    file_window: FileWindow
+    file_window: FileWindow,
 }
 
 impl File {

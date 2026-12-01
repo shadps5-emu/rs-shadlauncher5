@@ -123,7 +123,7 @@ impl GameLog {
         egui::Panel::bottom("game_log")
             .default_size(132.0)
             .size_range(70.0..=280.0)
-            .resizable(! self.lines.is_empty())
+            .resizable(!self.lines.is_empty())
             .show(ui, |ui| {
                 ui.horizontal(|ui| {
                     ui.strong("Game log");
