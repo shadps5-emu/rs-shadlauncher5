@@ -67,7 +67,6 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y file wget
-          cargo install cargo-appimage --locked
           wget -q \
             https://github.com/AppImage/AppImageKit/releases/download/continuous/appimagetool-x86_64.AppImage \
             -O appimagetool
@@ -78,11 +77,24 @@ jobs:
       - name: Build AppImage
         if: matrix.os == 'ubuntu-latest'
         run: |
-          APPIMAGE_EXTRACT_AND_RUN=1 cargo appimage
+          appdir=target/rs-shadLauncher4.AppDir
+          install -D -m 755 target/release/rs-shadLauncher4 "$appdir/usr/bin/rs-shadLauncher4"
+          install -m 644 src/assets/icon.png "$appdir/rs-shadLauncher4.png"
+
+          # Preserve the host library and data paths for Vulkan driver discovery.
+          ln -sfn usr/bin/rs-shadLauncher4 "$appdir/AppRun"
+          cat > "$appdir/rs-shadLauncher4.desktop" <<'EOF'
+          [Desktop Entry]
+          Name=rs-shadLauncher4
+          Exec=rs-shadLauncher4
+          Icon=rs-shadLauncher4
+          Type=Application
+          Categories=Utility;
+          EOF
+
           mkdir -p dist
-          cp \
-            target/appimage/rs-shadLauncher4.AppImage \
-            dist/rs-shadLauncher4-linux-x86_64.AppImage
+          ARCH=x86_64 APPIMAGE_EXTRACT_AND_RUN=1 appimagetool \
+            "$appdir" dist/rs-shadLauncher4-linux-x86_64.AppImage
 
       # Windows
       - name: Prepare Windows build
