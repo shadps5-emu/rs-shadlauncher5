@@ -3134,6 +3134,7 @@ dependencies = [
  "cc",
  "eframe",
  "egui_extras",
+ "form_urlencoded",
  "http-body-util",
  "image",
  "objc2-metal 0.3.2",

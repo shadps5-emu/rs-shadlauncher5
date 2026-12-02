@@ -2,7 +2,7 @@ use eframe::egui;
 
 #[derive(Default)]
 pub struct ControllersWindow {
-    pub(crate) open: bool,
+    pub open: bool,
 }
 
 impl ControllersWindow {
