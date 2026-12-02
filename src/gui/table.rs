@@ -2,6 +2,7 @@ use crate::app::State;
 use crate::emulation::process::LaunchConfig;
 use crate::gui::game_log::GameLog;
 use crate::gui::widgets::RowWidget;
+use crate::gui::windows::compatibility_report::CompatibilityReport;
 use crate::gui::windows::settings::SettingsWindow;
 use crate::launcher::themes::table_visuals;
 use crate::library::attrac9::Player;
@@ -19,6 +20,7 @@ pub struct Table {
     sorting: Sorting,
     sound: Player,
     custom_settings_window: SettingsWindow, // for the custom settings
+    compatibility_report: CompatibilityReport,
 }
 
 impl Table {
@@ -188,6 +190,7 @@ impl Table {
                                 loaded,
                                 &mut self.custom_settings_window,
                                 !game_log.is_running(),
+                                &mut self.compatibility_report,
                             );
                             folders_changed |= changed;
                             launch = config.or(launch);
@@ -201,6 +204,7 @@ impl Table {
                 });
         });
         self.custom_settings_window.show(ui, state, true);
+        self.compatibility_report.show(ui.ctx());
         folders_changed
     }
 

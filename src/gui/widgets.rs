@@ -1,6 +1,7 @@
 use crate::config::emulator::Config;
 use crate::config::launcher::Launcher;
 use crate::emulation::process::LaunchConfig;
+use crate::gui::windows::compatibility_report::{CompatibilityReport, ISSUES_URL};
 use crate::gui::windows::settings::SettingsWindow;
 use crate::library::cache::LoadedTitle;
 use crate::library::compatibility::{Compatibility, Status};
@@ -136,6 +137,7 @@ impl RowWidget {
         loaded_title: &mut LoadedTitle,
         custom_settings_window: &mut SettingsWindow,
         can_launch: bool,
+        compatibility_report: &mut CompatibilityReport,
     ) -> (bool, Option<LaunchConfig>) {
         let launch = ui
             .menu_button("Launch", |ui| {
@@ -225,8 +227,8 @@ impl RowWidget {
                 .menu_button("Remove from folder", |ui| folder_menu(ui, launcher, serial, true))
                 .inner
                 .unwrap_or(false);
-        let _ = ui.button("Cheats/Patches");
-        let _ = ui.button("Trophy Viewer");
+        ui.add_enabled(false, egui::Button::new("Cheats/Patches"));
+        ui.add_enabled(false, egui::Button::new("Trophy Viewer"));
         ui.add_enabled(false, egui::Button::new("SFO Viewer"))
             .on_disabled_hover_text("SFO Viewer is not implemented yet.");
         ui.menu_button("Copy Info", |ui| {
@@ -241,24 +243,31 @@ impl RowWidget {
                 }
             }
         });
-        ui.menu_button("Delete", |ui| {
-            let _ = ui.button("Remove title from cache");
-            let _ = ui.button("Delete app folder");
-            if loaded_title.title.patch_path.is_some() {
-                let _ = ui.button("Delete patch folder");
-            }
-        });
         ui.menu_button("Compatibility", |ui| {
-            if loaded_title.compatibility.status == Status::Unknown {
-                // in the future also check the log. If its a WIP version show dilaog promting to run on a release
-                let _ = ui.button("Submit a report");
+            let compatibility = &loaded_title.compatibility;
+            if compatibility.status == Status::Unknown {
+                if ui.button("Submit a report").clicked() {
+                    compatibility_report.start(ui.ctx(), &loaded_title.title);
+                    ui.close();
+                }
             } else {
-                let _ = ui.button("Update report");
+                let issue = compatibility
+                    .issue_number
+                    .as_deref()
+                    .and_then(|number| number.trim().parse::<u64>().ok())
+                    .filter(|&number| number != 0);
+                if ui
+                    .add_enabled(issue.is_some(), egui::Button::new("Update report"))
+                    .clicked()
+                    && let Some(issue) = issue
+                {
+                    ui.ctx()
+                        .open_url(egui::OpenUrl::new_tab(format!("{ISSUES_URL}/{issue}")));
+                    ui.close();
+                }
             }
         });
-        ui.menu_button("ZAR compression", |ui| {
-            let _ = ui.button("TODO");
-        });
+        ui.add_enabled(false, egui::Button::new("ZAR compression"));
         (added || removed, launch)
     }
 }

@@ -180,7 +180,7 @@ impl VersionManager {
                                                 full_width_button(
                                                     ui,
                                                     if checking {
-                                                        "Checking for Updates…"
+                                                        "Checking for Updates"
                                                     } else {
                                                         "Check for Pre-release Updates"
                                                     },
@@ -414,7 +414,7 @@ fn show_pre_release_comparison(ui: &mut egui::Ui, comparison: &Comparison) {
 
     ui.separator();
     ui.strong("Merged pull requests");
-    changelog::show(ui, SHADPS4, comparison.pull_requests.as_deref());
+    changelog::show_table(ui, SHADPS4, comparison.pull_requests.as_deref());
 }
 
 impl InstallJob {

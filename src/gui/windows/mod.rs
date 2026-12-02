@@ -1,5 +1,6 @@
 pub mod about;
 mod changelog;
+pub mod compatibility_report;
 pub mod controllers;
 pub mod crypto_key_manager;
 pub mod file;

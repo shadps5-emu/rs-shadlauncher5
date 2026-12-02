@@ -98,13 +98,13 @@ impl Versions {
         self.installed_version.iter().find(|version| version.default)
     }
 
-    pub(crate) fn set_default(&mut self, index: usize) {
+    pub fn set_default(&mut self, index: usize) {
         for (position, version) in self.installed_version.iter_mut().enumerate() {
             version.default = position == index;
         }
     }
 
-    pub(crate) fn add_installation(&mut self, version: InstalledVersion) {
+    pub fn add_installation(&mut self, version: InstalledVersion) {
         let installed = &mut self.installed_version;
         let index = installed
             .iter()
