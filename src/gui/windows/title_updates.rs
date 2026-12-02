@@ -222,7 +222,6 @@ impl TitleUpdatesWindow {
         let row_height = ui.spacing().interact_size.y;
         TableBuilder::new(ui)
             .id_salt("title_update_results")
-            .striped(true)
             .max_scroll_height(340.0)
             .cell_layout(egui::Layout::left_to_right(egui::Align::Center))
             .column(Column::exact(95.0))
