@@ -178,7 +178,8 @@ impl Sidebar {
 fn folder_button(ui: &mut egui::Ui, name: &str, selected: bool) -> (egui::Response, egui::Response) {
     let (rect, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 28.0), egui::Sense::hover());
     let (name_rect, trash_rect) = rect.split_left_right_at_x((rect.right() - 28.0).max(rect.left()));
-    let background = ui.painter().add(egui::Shape::Noop);
+    let name_background = ui.painter().add(egui::Shape::Noop);
+    let trash_background = ui.painter().add(egui::Shape::Noop);
     let select = ui.place(name_rect, egui::Button::new(name).truncate().frame(false).selected(selected));
     let text_color = if selected {
         ui.visuals().selection.stroke.color
@@ -195,22 +196,33 @@ fn folder_button(ui: &mut egui::Ui, name: &str, selected: bool) -> (egui::Respon
         egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), format!("Delete {name}"))
     });
 
-    let active = if delete.hovered() || delete.has_focus() || delete.is_pointer_button_down_on() {
-        &delete
-    } else {
-        &select
+    let name_visuals = ui.style().interact_selectable(&select, selected);
+    let trash_visuals = ui.style().interact_selectable(&delete, selected);
+    let name_corners = egui::CornerRadius {
+        ne: 0,
+        se: 0,
+        ..name_visuals.corner_radius
     };
-    let visuals = ui.style().interact_selectable(active, selected);
-    ui.painter().set(
-        background,
-        egui::epaint::RectShape::new(
-            rect,
-            visuals.corner_radius,
-            visuals.weak_bg_fill,
-            visuals.bg_stroke,
-            egui::StrokeKind::Inside,
-        ),
-    );
+    let trash_corners = egui::CornerRadius {
+        nw: 0,
+        sw: 0,
+        ..trash_visuals.corner_radius
+    };
+    for (background, rect, corners, visuals) in [
+        (name_background, name_rect, name_corners, name_visuals),
+        (trash_background, trash_rect, trash_corners, trash_visuals),
+    ] {
+        ui.painter().set(
+            background,
+            egui::epaint::RectShape::new(
+                rect,
+                corners,
+                visuals.weak_bg_fill,
+                visuals.bg_stroke,
+                egui::StrokeKind::Inside,
+            ),
+        );
+    }
     (select, delete)
 }
 
