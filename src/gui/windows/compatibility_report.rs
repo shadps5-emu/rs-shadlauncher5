@@ -6,8 +6,7 @@ use std::fs::File;
 use std::io::{BufRead, BufReader};
 use std::sync::mpsc::{self, Receiver, TryRecvError};
 
-pub const ISSUES_URL: &str =
-    "https://github.com/shadps4-compatibility/shadps4-game-compatibility/issues";
+pub const ISSUES_URL: &str = "https://github.com/shadps4-compatibility/shadps4-game-compatibility/issues";
 
 #[derive(Default)]
 pub struct CompatibilityReport {
