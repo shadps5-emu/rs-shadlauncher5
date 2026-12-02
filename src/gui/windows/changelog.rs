@@ -69,8 +69,7 @@ pub fn show_table(
                                 );
                             });
                             row.col(|ui| {
-                                ui.add(egui::Label::new(&pull.title).truncate())
-                                    .on_hover_text(&pull.title);
+                                ui.add(egui::Label::new(&pull.title).truncate());
                             });
                         });
                     });

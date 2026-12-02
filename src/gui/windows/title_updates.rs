@@ -247,8 +247,7 @@ impl TitleUpdatesWindow {
                             Ok(update) => (update.name.as_str(), ui.visuals().text_color()),
                             Err(error) => (error.as_str(), ui.visuals().error_fg_color),
                         };
-                        ui.add(egui::Label::new(egui::RichText::new(label).color(color)).truncate())
-                            .on_hover_text(label);
+                        ui.add(egui::Label::new(egui::RichText::new(label).color(color)).truncate());
                     });
                     row.col(|ui| {
                         if let Ok(update) = &result.update {
