@@ -35,7 +35,7 @@ impl MenuBar {
                 self.settings.show(ui, state);
                 self.controllers.show(ui);
                 self.manage.show(ui);
-                self.utilities.show(ui);
+                self.utilities.show(ui, &mut state.keys);
                 self.view.show(ui);
                 self.help.show(ui);
             });
