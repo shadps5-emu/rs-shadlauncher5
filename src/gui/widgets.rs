@@ -116,7 +116,7 @@ impl RowWidget {
                         .fit_to_exact_size(egui::vec2(32.0, 32.0))
                         .tint(ui.visuals().text_color()),
                 )
-                .on_hover_text("Features for PS4 Pro");
+                .on_hover_text("PS5 Pro enhancements");
             }
 
             if title.supports_vr {
@@ -125,7 +125,7 @@ impl RowWidget {
                         .fit_to_exact_size(egui::vec2(32.0, 32.0))
                         .tint(ui.visuals().text_color()),
                 )
-                .on_hover_text("VR Support/Required");
+                .on_hover_text("PS VR2 support");
             }
         });
     }

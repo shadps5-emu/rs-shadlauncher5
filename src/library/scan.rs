@@ -2,11 +2,11 @@ use crate::config::emulator::Config;
 use crate::gui::windows::progress;
 use crate::gui::windows::progress::Progress;
 use crate::library::cache::{Db, LoadedTitles};
+use crate::library::param::Param;
 use crate::library::title::{Title, find_background, find_icon};
-use crate::sfo::parse_param::attribute::{supports_neo, supports_vr};
-use crate::sfo::reader::read_sfo;
 use std::collections::BTreeMap;
 use std::fs;
+use std::io::{self, BufReader};
 
 #[derive(Default)]
 pub struct Scan {
@@ -18,6 +18,52 @@ pub struct Scan {
 enum ScanEvent {
     Progress(Progress),
     Finished(Result<LoadedTitles, String>),
+}
+
+#[derive(Default)]
+struct ScannedTitle {
+    title: Title,
+    app: Option<Param>,
+    patch: Option<Param>,
+}
+
+impl ScannedTitle {
+    fn into_title(self) -> Title {
+        let Self {
+            mut title,
+            app,
+            patch,
+        } = self;
+        // Prefer patch metadata even if the base game was found later.
+        let metadata = || patch.iter().chain(app.iter());
+        title.name = metadata()
+            .find_map(Param::title_name)
+            .map(str::to_owned)
+            .unwrap_or_else(|| title.serial.clone());
+        title.publisher_id = metadata()
+            .find_map(|param| param.content_id.as_deref())
+            .unwrap_or_default()
+            .to_owned();
+        title.version = metadata()
+            .find_map(|param| param.content_version.as_deref())
+            .unwrap_or_default()
+            .to_owned();
+        title.fw = metadata().find_map(Param::firmware).unwrap_or_default();
+        // Keep the existing cache fields used by the demo and TV filters.
+        title.app_type = metadata()
+            .find_map(|param| param.application_drm_type.as_deref())
+            .filter(|&drm| drm == "demo")
+            .map(|_| 3);
+        if matches!(metadata().find_map(|param| param.application_category_type), Some(65536 | 65792 | 66048))
+        {
+            title.category = "media".into();
+        }
+        if let Some(param) = metadata().find(|param| param.attribute3.is_some()) {
+            title.supports_vr = param.supports_vr2();
+            title.supports_neo = param.supports_pro();
+        }
+        title
+    }
 }
 
 impl Scan {
@@ -115,7 +161,7 @@ impl Scan {
         config: &Config,
         mut progress: impl FnMut(Option<f32>, String),
     ) -> Result<Vec<Title>, String> {
-        let mut titles: BTreeMap<String, Title> = BTreeMap::new();
+        let mut titles: BTreeMap<String, ScannedTitle> = BTreeMap::new();
 
         progress(None, "Finding game folders".into());
         let mut folders = Vec::new();
@@ -151,65 +197,61 @@ impl Scan {
                 Some(index as f32 / total.max(1) as f32),
                 format!("Scanning folder {} of {total}", index + 1),
             );
-            let sfo_path = title_path.join("sce_sys").join("param.sfo");
-
-            if !sfo_path.is_file() {
-                continue;
-            }
-
-            let data_table = match read_sfo(&sfo_path) {
-                Ok(sfo) => sfo.data_table,
+            let param_path = title_path.join("sce_sys").join("param.json");
+            let file = match fs::File::open(&param_path) {
+                Ok(file) => file,
+                Err(error)
+                    if matches!(error.kind(), io::ErrorKind::NotFound | io::ErrorKind::NotADirectory) =>
+                {
+                    continue;
+                }
                 Err(error) => {
-                    eprintln!("Skipping {}: {error}", sfo_path.display());
+                    eprintln!("Skipping {}: {error}", param_path.display());
+                    continue;
+                }
+            };
+            let param: Param = match serde_json::from_reader(BufReader::new(file)) {
+                Ok(param) => param,
+                Err(error) => {
+                    eprintln!("Skipping {}: {error}", param_path.display());
                     continue;
                 }
             };
 
-            let Some(serial) = data_table.find_string("TITLE_ID") else {
-                eprintln!("Skipping {}: no TITLE_ID", sfo_path.display());
+            let serial = param.title_id.trim();
+            if serial.is_empty() {
+                eprintln!("Skipping {}: empty titleId", param_path.display());
                 continue;
-            };
+            }
 
             let folder_name = title_path
                 .file_name()
-                .map(|n| n.to_string_lossy().into_owned())
+                .map(|name| name.to_string_lossy().to_ascii_lowercase())
                 .unwrap_or_default();
-            let is_patch = folder_name.ends_with("-patch") || folder_name.ends_with("-UPDATE");
-
-            let attribute_bytes = data_table
-                .find_integer("ATTRIBUTE")
-                .unwrap_or_default()
-                .to_le_bytes();
-
-            let title = titles.entry(serial.clone()).or_insert_with(|| Title {
-                parent_dir: parent_dir.clone(),
-                serial,
+            let is_patch = folder_name.ends_with("-patch") || folder_name.ends_with("-update");
+            let entry = titles.entry(serial.to_owned()).or_insert_with(|| ScannedTitle {
+                title: Title {
+                    parent_dir: parent_dir.clone(),
+                    serial: serial.to_owned(),
+                    ..Default::default()
+                },
                 ..Default::default()
             });
 
-            // Patch metadata wins, even when the app is scanned afterward.
-            if is_patch || title.patch_path.is_none() {
-                title.name = data_table.find_string("TITLE").unwrap_or_default();
-                title.publisher_id = data_table.find_string("CONTENT_ID").unwrap_or_default();
-                title.version = data_table.find_string("APP_VER").unwrap_or_default();
-                title.fw = data_table.find_integer("SYSTEM_VER").unwrap_or_default();
-                title.app_type = data_table.find_integer("APP_TYPE");
-                title.category = data_table.find_string("CATEGORY").unwrap_or_default();
-                title.supports_vr = supports_vr(attribute_bytes);
-                title.supports_neo = supports_neo(attribute_bytes);
-            }
-
             if is_patch {
-                title.patch_path = Some(title_path);
+                entry.title.patch_path = Some(title_path);
+                entry.patch = Some(param);
             } else {
-                title.app_path = Some(title_path);
-                title.parent_dir = parent_dir;
+                entry.title.app_path = Some(title_path);
+                entry.title.parent_dir = parent_dir;
+                entry.app = Some(param);
             }
         }
 
         progress(None, "Finding title artwork".into());
         // Choose artwork after scanning so folder order cannot change the result.
-        for title in titles.values_mut() {
+        let mut titles: Vec<Title> = titles.into_values().map(ScannedTitle::into_title).collect();
+        for title in &mut titles {
             title.icon_path = title
                 .patch_path
                 .as_deref()
@@ -221,8 +263,6 @@ impl Scan {
                 .and_then(find_background)
                 .or_else(|| title.app_path.as_deref().and_then(find_background));
         }
-        let titles: Vec<Title> = titles.into_values().collect();
-
         let mut db = Db::connect().map_err(|error| format!("Failed to open cache: {error}"))?;
         db.create_tables()
             .map_err(|error| format!("Failed to create cache tables: {error}"))?;

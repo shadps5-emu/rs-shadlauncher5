@@ -5,3 +5,4 @@ pub mod folders;
 pub mod scan;
 pub mod sorting;
 pub mod title;
+pub mod param;

@@ -10,7 +10,6 @@ mod github;
 pub mod gui;
 pub mod launcher;
 pub mod library;
-pub mod sfo;
 pub mod versions;
 
 fn main() -> eframe::Result {
@@ -24,12 +23,12 @@ fn main() -> eframe::Result {
     let options = eframe::NativeOptions {
         renderer: eframe::Renderer::Glow,
         viewport: egui::ViewportBuilder::default()
-            .with_title("rs-shadLauncher4")
+            .with_title("rs-shadLauncher5")
             .with_inner_size([1280.0, 720.0])
             .with_min_inner_size([640.0, 400.0])
             .with_icon(icon),
         ..Default::default()
     };
 
-    eframe::run_native("rs-shadLauncher4", options, Box::new(|cc| Ok(Box::new(app::App::new(cc)))))
+    eframe::run_native("rs-shadLauncher5", options, Box::new(|cc| Ok(Box::new(app::App::new(cc)))))
 }

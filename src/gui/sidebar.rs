@@ -32,7 +32,7 @@ impl Filter {
             Self::All => true,
             Self::Demos => title.app_type == Some(3),
             Self::International => title.publisher_id.starts_with("IP"),
-            Self::TV => title.category == "gde" || title.category == "gpe",
+            Self::TV => matches!(title.category.as_str(), "media" | "gde" | "gpe"),
             Self::VR => title.supports_vr,
             Self::Neo => title.supports_neo,
         }
