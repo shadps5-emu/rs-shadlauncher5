@@ -28,7 +28,6 @@ rusqlite = { version = "0.43.0", features = ["bundled"] }
 image = { version = "0.25.10", default-features = false, features = ["png"] }
 ureq = "3.5.2"
 ring = "0.17.14"
-roxmltree = "0.21.2"
 octocrab = { version = "0.54.9", default-features = false, features = ["default-client", "follow-redirect", "rustls", "rustls-ring"] }
 tokio = { version = "1.54.1", features = ["net", "rt", "time"] }
 http-body-util = "0.1.5"

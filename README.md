@@ -21,7 +21,6 @@ An egui-based game launcher for the shadPS5 emulator. This launcher helps you ef
 - **npbind.dat Viewer** - Coming soon.
 - **Cheats & Patches** - Coming soon.
 - **Game Compatibility** - View title compatibility reports, or you can submit one.
-- **Crypto Key Manager** - Coming soon.
 - **Network Host Overrides** - Coming soon.
 - **User Accounts** - Coming soon.
 - **Controls Configuration** - Coming soon.
