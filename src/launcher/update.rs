@@ -143,7 +143,7 @@ async fn check_release(client: &octocrab::Octocrab, cancel: &AtomicBool) -> Resu
         date: release
             .published_at
             .or(release.created_at)
-            .map(|date| date.format("%Y-%m-%d").to_string())
+            .map(|date| date.strftime("%Y-%m-%d").to_string())
             .unwrap_or_default(),
         release_url: release.html_url.to_string(),
         version: format!("v{version}"),

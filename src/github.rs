@@ -172,7 +172,7 @@ async fn merged_pull_requests(
             page.items
                 .last()
                 .and_then(|pull| pull.updated_at)
-                .is_some_and(|updated| updated.format("%Y-%m-%d").to_string().as_str() < day)
+                .is_some_and(|updated| updated.strftime("%Y-%m-%d").to_string().as_str() < day)
         });
         for pull in page.take_items() {
             if let (Some(merged_at), Some(merge_commit)) = (pull.merged_at, pull.merge_commit_sha)

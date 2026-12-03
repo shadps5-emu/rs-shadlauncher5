@@ -86,7 +86,7 @@ impl PreparedInstall {
         let date = release
             .published_at
             .or(release.created_at)
-            .map(|date| date.format("%Y-%m-%d").to_string())
+            .map(|date| date.strftime("%Y-%m-%d").to_string())
             .unwrap_or_default();
         let version_type = if release.prerelease {
             VersionType::Prerelease
