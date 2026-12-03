@@ -34,33 +34,27 @@ impl ScannedTitle {
             app,
             patch,
         } = self;
-        // Prefer patch metadata even if the base game was found later.
         let metadata = || patch.iter().chain(app.iter());
-        title.name = metadata()
+        title.title_name = metadata()
             .find_map(Param::title_name)
             .map(str::to_owned)
-            .unwrap_or_else(|| title.serial.clone());
-        title.publisher_id = metadata()
+            .unwrap_or_else(|| title.title_id.clone());
+        title.content_id = metadata()
             .find_map(|param| param.content_id.as_deref())
             .unwrap_or_default()
             .to_owned();
-        title.version = metadata()
+        title.content_version = metadata()
             .find_map(|param| param.content_version.as_deref())
             .unwrap_or_default()
             .to_owned();
-        title.fw = metadata().find_map(Param::firmware).unwrap_or_default();
-        // Keep the existing cache fields used by the demo and TV filters.
-        title.app_type = metadata()
+        title.required_fw_version = metadata().find_map(Param::firmware).unwrap_or_default();
+        title.application_drm_type = metadata()
             .find_map(|param| param.application_drm_type.as_deref())
-            .filter(|&drm| drm == "demo")
-            .map(|_| 3);
-        if matches!(metadata().find_map(|param| param.application_category_type), Some(65536 | 65792 | 66048))
-        {
-            title.category = "media".into();
-        }
+            .map(str::to_owned);
+        title.application_category_type = metadata().find_map(|param| param.application_category_type);
         if let Some(param) = metadata().find(|param| param.attribute3.is_some()) {
-            title.supports_vr = param.supports_vr2();
-            title.supports_neo = param.supports_pro();
+            title.supports_vr2 = param.supports_vr2();
+            title.supports_pro = param.supports_pro();
         }
         title
     }
@@ -232,7 +226,7 @@ impl Scan {
             let entry = titles.entry(serial.to_owned()).or_insert_with(|| ScannedTitle {
                 title: Title {
                     parent_dir: parent_dir.clone(),
-                    serial: serial.to_owned(),
+                    title_id: serial.to_owned(),
                     ..Default::default()
                 },
                 ..Default::default()

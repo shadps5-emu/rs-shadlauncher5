@@ -33,9 +33,9 @@ impl CompatibilityReport {
             return;
         }
 
-        let name = title.name.clone();
-        let serial = title.serial.clone();
-        let version = title.version.clone();
+        let name = title.title_name.clone();
+        let serial = title.title_id.clone();
+        let version = title.content_version.clone();
         let ctx = ctx.clone();
         let (sender, receiver) = mpsc::channel();
         let worker = std::thread::Builder::new()

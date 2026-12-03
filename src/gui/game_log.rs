@@ -93,7 +93,7 @@ impl GameLog {
     }
 
     fn reset_log(&mut self, title: &Title) {
-        self.title.clone_from(&title.name);
+        self.title.clone_from(&title.title_name);
         self.lines.clear();
         self.streams = Default::default();
     }

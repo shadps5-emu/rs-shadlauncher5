@@ -138,7 +138,7 @@ fn parse(bytes: &[u8], platform: &str) -> Result<Reports, String> {
 
 pub fn apply(titles: &mut [LoadedTitle], reports: &Reports) {
     for title in titles {
-        title.compatibility = reports.get(&title.title.serial).cloned().unwrap_or_default();
+        title.compatibility = reports.get(&title.title.title_id).cloned().unwrap_or_default();
     }
 }
 

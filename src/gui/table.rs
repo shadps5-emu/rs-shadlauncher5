@@ -30,7 +30,7 @@ impl Table {
             .visible_indices
             .iter()
             .map(|&index| &state.loaded_titles.loaded_titles[index].title)
-            .find(|title| title.serial == serial)
+            .find(|title| title.title_id == serial)
     }
 
     pub fn stop_background_music(&mut self) {
@@ -117,13 +117,13 @@ impl Table {
                         let loaded = &mut state.loaded_titles.loaded_titles[index];
                         let title = &loaded.title;
 
-                        row.set_selected(self.selected.as_deref() == Some(&title.serial));
+                        row.set_selected(self.selected.as_deref() == Some(&title.title_id));
 
                         row.col(|ui| {
                             RowWidget::icon(ui, loaded);
                         });
                         row.col(|ui| {
-                            RowWidget::label(ui, &title.name, loaded.has_custom_config);
+                            RowWidget::label(ui, &title.title_name, loaded.has_custom_config);
                         });
                         if state.launcher.show_compatibility {
                             row.col(|ui| {
@@ -138,18 +138,21 @@ impl Table {
                             });
                         }
                         row.col(|ui| {
-                            RowWidget::label(ui, &title.serial, false);
+                            RowWidget::label(ui, &title.title_id, false);
                         });
                         row.col(|ui| {
                             RowWidget::region(ui, &title);
                         });
                         row.col(|ui| {
-                            let text =
-                                format!("{:02X}.{:02X}", (title.fw >> 24) & 0xff, (title.fw >> 16) & 0xff);
+                            let text = format!(
+                                "{:02X}.{:02X}",
+                                (title.required_fw_version >> 24) & 0xff,
+                                (title.required_fw_version >> 16) & 0xff
+                            );
                             RowWidget::label(ui, &text, false);
                         });
                         row.col(|ui| {
-                            RowWidget::label(ui, &title.version, false);
+                            RowWidget::label(ui, &title.content_version, false);
                         });
                         row.col(|ui| {
                             RowWidget::features(ui, &title);
@@ -164,12 +167,15 @@ impl Table {
                         let mut launch = response.double_clicked().then_some(LaunchConfig::PerGame);
                         if response.clicked() || response.secondary_clicked() || launch.is_some() {
                             let title = &loaded.title;
-                            let selection_changed = self.selected.as_deref() != Some(&title.serial);
+                            let selection_changed = self.selected.as_deref() != Some(&title.title_id);
                             if selection_changed {
-                                self.selected = Some(title.serial.clone());
+                                self.selected = Some(title.title_id.clone());
                                 self.background =
-                                    load_background(&ctx, &title.serial).unwrap_or_else(|error| {
-                                        eprintln!("Failed to load background for {}: {error}", title.serial);
+                                    load_background(&ctx, &title.title_id).unwrap_or_else(|error| {
+                                        eprintln!(
+                                            "Failed to load background for {}: {error}",
+                                            title.title_id
+                                        );
                                         None
                                     });
                             }

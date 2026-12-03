@@ -1,6 +1,7 @@
 use serde::Deserialize;
 use std::collections::BTreeMap;
 
+// Read: https://www.psdevwiki.com/ps5/Param.json
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Param {

@@ -72,7 +72,7 @@ impl TitleUpdatesWindow {
         let mut titles = BTreeMap::new();
         for loaded in &state.loaded_titles.loaded_titles {
             let title = &loaded.title;
-            let serial = title.serial.trim();
+            let serial = title.title_id.trim();
             let id = serial.split('_').next().unwrap_or_default().to_ascii_uppercase();
             if id
                 .strip_prefix("CUSA")
@@ -80,7 +80,7 @@ impl TitleUpdatesWindow {
             {
                 titles
                     .entry(id)
-                    .or_insert((title.name.clone(), title.version.clone(), title.fw));
+                    .or_insert((title.title_name.clone(), title.title_id.clone(), title.required_fw_version));
             }
         }
         self.total = titles.len();
@@ -292,7 +292,7 @@ fn manifest_url(key: &hmac::Key, title_id: &str) -> String {
         write!(digest, "{byte:02x}").expect("writing to a String cannot fail");
     }
     // This metadata endpoint serves HTTP and uses a private certificate chain for HTTPS.
-    format!("http://gs-sec.ww.np.dl.playstation.net/plo/np/{title_id}/{digest}/{title_id}-ver.xml")
+    format!("https://sgst.prod.dl.playstation.net/sgst/prod/00/np//{title_id}/{digest}/{title_id}-ver.xml")
 }
 
 fn check_manifest(
