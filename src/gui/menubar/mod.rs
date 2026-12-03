@@ -22,7 +22,6 @@ pub struct MenuBar {
     settings: Settings,
     controllers: Controllers,
     manage: Manage,
-    utilities: Utilities,
     view: View,
     help: Help,
 }
@@ -31,11 +30,11 @@ impl MenuBar {
     pub fn show(&mut self, ui: &mut egui::Ui, state: &mut State) {
         egui::Panel::top("menubar").show(ui, |ui| {
             egui::MenuBar::new().ui(ui, |ui| {
-                self.file.show(ui);
+                self.file.show(ui, &state.config);
                 self.settings.show(ui, state);
                 self.controllers.show(ui);
                 self.manage.show(ui);
-                self.utilities.show(ui, &mut state.keys);
+                Utilities::show(ui);
                 self.view.show(ui);
                 self.help.show(ui);
             });
