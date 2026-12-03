@@ -4,7 +4,7 @@ SPDX-License-Identifier: GPL-2.0-or-later
 -->
 
 <p align="center">
-  <img src="src/assets/icon.png" alt="rs-shadLauncher4 icon" width="256" height="256">
+  <img src="src/assets/icon.png" alt="rs-shadLauncher5 icon" width="256" height="256">
 </p>
 
 An egui-based game launcher for the shadPS5 emulator. This launcher helps you efficiently manage your PS5 library, and their compatibility statuses according to the [compatibility repo](https://github.com/shadps5-emu/shadps5-game-compatibility). You can launch your titles with either default or custom configurations. The launcher is written in Rust, so it's designed to be fast. Your game metadata are stored locally in a sqlite file.
