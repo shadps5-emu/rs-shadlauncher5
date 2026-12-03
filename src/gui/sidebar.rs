@@ -10,7 +10,7 @@ pub enum Filter {
     All,
     Demos,
     Free,
-    VR,
+    VR2,
     Pro,
 }
 
@@ -20,7 +20,7 @@ impl Filter {
             Filter::All => String::from("All"),
             Filter::Demos => String::from("Demos"),
             Filter::Free => String::from("Free Apps"),
-            Filter::VR => String::from("VR Support"),
+            Filter::VR2 => String::from("VR2 Support"),
             Filter::Pro => String::from("Pro Support"),
         }
     }
@@ -30,7 +30,7 @@ impl Filter {
             Self::All => true,
             Self::Demos => title.application_drm_type == Some("demo".parse().unwrap()),
             Self::Free => title.application_drm_type == Some("free".parse().unwrap()),
-            Self::VR => title.supports_vr2,
+            Self::VR2 => title.supports_vr2,
             Self::Pro => title.supports_pro,
         }
     }
@@ -76,7 +76,7 @@ impl Sidebar {
                 };
                 ui.separator();
                 ui.heading("Filters");
-                for filter in [Filter::All, Filter::Demos, Filter::VR, Filter::Pro] {
+                for filter in [Filter::All, Filter::Demos, Filter::Free, Filter::VR2, Filter::Pro] {
                     if ui
                         .add_sized(
                             [ui.available_width(), 28.0],
