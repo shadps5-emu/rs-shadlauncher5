@@ -6,7 +6,7 @@ use std::fs::File;
 use std::io::{BufRead, BufReader};
 use std::sync::mpsc::{self, Receiver, TryRecvError};
 
-pub const ISSUES_URL: &str = "https://github.com/shadps4-compatibility/shadps4-game-compatibility/issues";
+pub const ISSUES_URL: &str = "https://github.com/shadps5-emu/shadps5-game-compatibility";
 
 #[derive(Default)]
 pub struct CompatibilityReport {
@@ -33,9 +33,9 @@ impl CompatibilityReport {
             return;
         }
 
-        let name = title.name.clone();
-        let serial = title.serial.clone();
-        let version = title.version.clone();
+        let name = title.title_name.clone();
+        let serial = title.title_id.clone();
+        let version = title.content_version.clone();
         let ctx = ctx.clone();
         let (sender, receiver) = mpsc::channel();
         let worker = std::thread::Builder::new()
@@ -63,7 +63,7 @@ impl CompatibilityReport {
                 Ok(Submission::Wip) => {
                     self.pending = None;
                     self.message =
-                        Some("Run this game using a release version of shadPS4 before submitting a report.");
+                        Some("Run this game using a release version of shadPS5 before submitting a report.");
                 }
                 Err(TryRecvError::Disconnected) => {
                     self.pending = None;
@@ -120,7 +120,7 @@ fn read_latest_run(serial: &str) -> Option<RunDetails> {
     }
     let dir = user_directory().ok()?.join("log");
     let title_log = format!("{serial}.log");
-    [(&title_log[..], true), ("shadps4.log", false)]
+    [(&title_log[..], true), ("shadps5.log", false)]
         .into_iter()
         .filter_map(|(filename, per_title)| {
             let file = File::open(dir.join(filename)).ok()?;
@@ -140,7 +140,7 @@ fn parse_run(mut log: impl BufRead, serial: &str, per_title: bool) -> Option<Run
 
     while let Ok(1..) = log.read_until(b'\n', &mut buffer) {
         let line = String::from_utf8_lossy(&buffer);
-        if let Some((_, build)) = line.split_once("Run: Starting shadps4 emulator ") {
+        if let Some((_, build)) = line.split_once("Run: Starting shadps5 emulator ") {
             if belongs_to_title {
                 latest = current.take();
             }

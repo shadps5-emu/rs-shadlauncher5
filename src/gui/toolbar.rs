@@ -4,7 +4,6 @@ use crate::emulation::process::LaunchConfig;
 use crate::gui::game_log::{GameLog, StopAction};
 use crate::gui::menubar::settings::Settings;
 use crate::gui::table::Table;
-use crate::gui::windows::title_updates::TitleUpdatesWindow;
 use crate::gui::windows::version_manager::VersionManager;
 use crate::versions::version_label;
 use eframe::egui;
@@ -13,7 +12,6 @@ use eframe::egui::ImageSource;
 #[derive(Default)]
 pub struct Toolbar {
     settings: Settings,
-    title_updates_window: TitleUpdatesWindow,
     version_manager: VersionManager,
 }
 
@@ -102,19 +100,6 @@ impl Toolbar {
                             state.compatibility.start(ui.ctx());
                             state.is_busy = state.scan.is_running() || state.compatibility.is_running();
                         }
-                        if ui
-                            .add_enabled_ui(!state.is_busy, |ui| {
-                                button(
-                                    ui,
-                                    "Check title updates",
-                                    egui::include_image!("../assets/toolbar/check-title-updates.svg"),
-                                )
-                            })
-                            .inner
-                            .clicked()
-                        {
-                            self.title_updates_window.open(ui.ctx(), state);
-                        }
                     });
                 });
                 ui.add(egui::Separator::default().vertical().shrink(8.0));
@@ -158,7 +143,6 @@ impl Toolbar {
                 });
             });
         });
-        self.title_updates_window.show(ui);
         self.version_manager.show(ui, state);
         self.settings.window.show(ui, state, false);
         let scanned_titles = state.scan.show(ui);

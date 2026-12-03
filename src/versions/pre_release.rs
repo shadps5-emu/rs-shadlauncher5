@@ -1,5 +1,5 @@
 use super::{
-    InstalledVersion, SHADPS4, VersionType, github_client, github_runtime, published_releases, version_label,
+    InstalledVersion, SHADPS5, VersionType, github_client, github_runtime, published_releases, version_label,
 };
 use crate::github::{self, MergedPullRequest};
 use octocrab::Octocrab;
@@ -29,15 +29,15 @@ pub fn check(installed: &InstalledVersion) -> Result<Comparison, String> {
 async fn compare(client: &Octocrab, installed_tag: &str) -> Result<Comparison, String> {
     let latest_tag = published_releases(client)
         .await
-        .map_err(|error| format!("Could not fetch shadPS4 releases: {error}"))?
+        .map_err(|error| format!("Could not fetch shadPS5 releases: {error}"))?
         .into_iter()
         .filter(|release| release.prerelease)
         .max_by_key(|release| release.published_at.or(release.created_at))
-        .ok_or("GitHub has no published shadPS4 pre-release.")?
+        .ok_or("GitHub has no published shadPS5 pre-release.")?
         .tag_name;
     let installed = resolve_commit(client, installed_tag).await?;
     let latest = resolve_commit(client, &latest_tag).await?;
-    let comparison = github::compare(client, SHADPS4, &installed, &latest)
+    let comparison = github::compare(client, SHADPS5, &installed, &latest)
         .await
         .map_err(|error| {
             format!("Could not compare the GitHub commits: {}", github::error_message(&error))
@@ -59,7 +59,7 @@ async fn resolve_commit(client: &Octocrab, tag: &str) -> Result<String, String> 
             .all(|byte| byte.is_ascii_alphanumeric() || b"-_.".contains(&byte))
         || matches!(tag, "." | "..")
     {
-        return Err(format!("Invalid shadPS4 release tag: {tag}"));
+        return Err(format!("Invalid shadPS5 release tag: {tag}"));
     }
     // Older pre-releases can be removed from GitHub after the next one is published.
     let revision = if version_label(tag) == VersionType::Prerelease.label() {
@@ -70,5 +70,5 @@ async fn resolve_commit(client: &Octocrab, tag: &str) -> Result<String, String> 
     } else {
         tag
     };
-    github::resolve_commit(client, SHADPS4, revision).await
+    github::resolve_commit(client, SHADPS5, revision).await
 }

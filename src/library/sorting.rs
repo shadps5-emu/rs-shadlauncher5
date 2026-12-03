@@ -56,15 +56,19 @@ impl Sorting {
             let b = &titles[b];
             let comparison = match self.column.as_str() {
                 "icon" => a.icon.is_some().cmp(&b.icon.is_some()),
-                "name" => a.title.name.to_lowercase().cmp(&b.title.name.to_lowercase()),
+                "name" => a
+                    .title
+                    .title_name
+                    .to_lowercase()
+                    .cmp(&b.title.title_name.to_lowercase()),
                 "status" | "compatibility" | "compatibility_status" => {
                     a.compatibility.status.cmp(&b.compatibility.status)
                 }
-                "serial" => a.title.serial.cmp(&b.title.serial),
-                "region" => region_from_content_id(&a.title.publisher_id)
-                    .cmp(region_from_content_id(&b.title.publisher_id)),
-                "firmware" => a.title.fw.cmp(&b.title.fw),
-                "version" => compare_versions(&a.title.version, &b.title.version),
+                "serial" => a.title.title_id.cmp(&b.title.title_id),
+                "region" => region_from_content_id(&a.title.content_id)
+                    .cmp(region_from_content_id(&b.title.content_id)),
+                "firmware" => a.title.required_fw_version.cmp(&b.title.required_fw_version),
+                "version" => compare_versions(&a.title.content_version, &b.title.content_version),
                 "path" => {
                     let a = a.title.app_path.as_ref().or(a.title.patch_path.as_ref());
                     let b = b.title.app_path.as_ref().or(b.title.patch_path.as_ref());

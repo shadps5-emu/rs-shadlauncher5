@@ -9,10 +9,9 @@ pub enum Filter {
     #[default]
     All,
     Demos,
-    International,
-    TV,
-    VR,
-    Neo,
+    Free,
+    VR2,
+    Pro,
 }
 
 impl Filter {
@@ -20,21 +19,19 @@ impl Filter {
         match self {
             Filter::All => String::from("All"),
             Filter::Demos => String::from("Demos"),
-            Filter::International => String::from("Default Apps"),
-            Filter::TV => String::from("TV Apps"),
-            Filter::VR => String::from("VR Support"),
-            Filter::Neo => String::from("Pro Support"),
+            Filter::Free => String::from("Free Apps"),
+            Filter::VR2 => String::from("VR2 Support"),
+            Filter::Pro => String::from("Pro Support"),
         }
     }
 
     pub fn matches(self, title: &Title) -> bool {
         match self {
             Self::All => true,
-            Self::Demos => title.app_type == Some(3),
-            Self::International => title.publisher_id.starts_with("IP"),
-            Self::TV => title.category == "gde" || title.category == "gpe",
-            Self::VR => title.supports_vr,
-            Self::Neo => title.supports_neo,
+            Self::Demos => title.application_drm_type == Some("demo".parse().unwrap()),
+            Self::Free => title.application_drm_type == Some("free".parse().unwrap()),
+            Self::VR2 => title.supports_vr2,
+            Self::Pro => title.supports_pro,
         }
     }
 }
@@ -79,14 +76,7 @@ impl Sidebar {
                 };
                 ui.separator();
                 ui.heading("Filters");
-                for filter in [
-                    Filter::All,
-                    Filter::Demos,
-                    Filter::International,
-                    Filter::TV,
-                    Filter::VR,
-                    Filter::Neo,
-                ] {
+                for filter in [Filter::All, Filter::Demos, Filter::Free, Filter::VR2, Filter::Pro] {
                     if ui
                         .add_sized(
                             [ui.available_width(), 28.0],
@@ -164,10 +154,10 @@ impl Sidebar {
             .filter(|(_, title)| {
                 folder.map_or_else(
                     || self.filter.matches(&title.title),
-                    |folder| folder.contains_title(&title.title.serial),
+                    |folder| folder.contains_title(&title.title.title_id),
                 ) && (query.is_empty()
-                    || title.title.name.to_lowercase().contains(&query)
-                    || title.title.serial.to_lowercase().contains(&query))
+                    || title.title.title_name.to_lowercase().contains(&query)
+                    || title.title.title_id.to_lowercase().contains(&query))
             })
             .map(|(index, _)| index)
             .collect();

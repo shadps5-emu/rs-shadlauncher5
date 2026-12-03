@@ -23,7 +23,7 @@ impl RowWidget {
                 if let Some(icon) = &loaded_title.icon {
                     ui.add(
                         egui::Image::from_bytes(
-                            format!("bytes://{}/icon.png", loaded_title.title.serial),
+                            format!("bytes://{}/icon.png", loaded_title.title.title_id),
                             icon.clone(),
                         )
                         .fit_to_exact_size(size)
@@ -79,11 +79,11 @@ impl RowWidget {
     }
 
     pub fn region(ui: &mut Ui, title: &Title) {
-        let (region, flag) = match title.publisher_id.get(..2) {
-            None if title.publisher_id.is_empty() => {
+        let (region, flag) = match title.content_id.get(..2) {
+            None if title.content_id.is_empty() => {
                 ("System App", egui::include_image!("../assets/table/regions/wr.svg"))
             }
-            _ if title.serial.starts_with("NPXS") => {
+            _ if title.title_id.starts_with("NPXS") => {
                 ("System App", egui::include_image!("../assets/table/regions/wr.svg"))
             }
             Some("UP" | "UB" | "UT" | "US") => {
@@ -110,22 +110,22 @@ impl RowWidget {
         ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
             ui.spacing_mut().item_spacing.x = 4.0;
 
-            if title.supports_neo {
+            if title.supports_pro {
                 ui.add(
                     egui::Image::new(egui::include_image!("../assets/table/features/pro.svg"))
                         .fit_to_exact_size(egui::vec2(32.0, 32.0))
                         .tint(ui.visuals().text_color()),
                 )
-                .on_hover_text("Features for PS4 Pro");
+                .on_hover_text("PS5 Pro enhancements");
             }
 
-            if title.supports_vr {
+            if title.supports_vr2 {
                 ui.add(
                     egui::Image::new(egui::include_image!("../assets/table/features/vr.svg"))
                         .fit_to_exact_size(egui::vec2(32.0, 32.0))
                         .tint(ui.visuals().text_color()),
                 )
-                .on_hover_text("VR Support/Required");
+                .on_hover_text("PS VR2 support");
             }
         });
     }
@@ -169,7 +169,7 @@ impl RowWidget {
                 .on_disabled_hover_text("Coming soon");
         });
         ui.menu_button("Game Specific Settings", |ui| {
-            let serial = &loaded_title.title.serial;
+            let serial = &loaded_title.title.title_id;
 
             if loaded_title.has_custom_config {
                 if ui.button("Configure Game-Specific settings").clicked() {
@@ -185,7 +185,7 @@ impl RowWidget {
                     }
                 }
                 if ui.button("Delete Game-Specific settings").clicked() {
-                    match Config::delete_custom(&loaded_title.title.serial) {
+                    match Config::delete_custom(&loaded_title.title.title_id) {
                         Ok(()) => {
                             loaded_title.has_custom_config = false;
                         }
@@ -214,7 +214,7 @@ impl RowWidget {
                 }
             }
         });
-        let serial = &loaded_title.title.serial;
+        let serial = &loaded_title.title.title_id;
         let added = ui
             .menu_button("Add to folder", |ui| folder_menu(ui, launcher, serial, false))
             .inner
@@ -233,9 +233,9 @@ impl RowWidget {
             .on_disabled_hover_text("SFO Viewer is not implemented yet.");
         ui.menu_button("Copy Info", |ui| {
             for (label, value) in [
-                ("Name", &loaded_title.title.name),
-                ("Serial", &loaded_title.title.serial),
-                ("Publisher ID", &loaded_title.title.publisher_id),
+                ("Name", &loaded_title.title.title_name),
+                ("Serial", &loaded_title.title.title_id),
+                ("Publisher ID", &loaded_title.title.content_id),
             ] {
                 if ui.button(label).clicked() {
                     ui.ctx().copy_text(value.clone());

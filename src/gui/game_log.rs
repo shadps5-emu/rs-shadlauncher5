@@ -86,14 +86,14 @@ impl GameLog {
         }
         let Some(version) = versions.default_installation() else {
             self.reset_log(title);
-            self.push_message("Select a default shadPS4 version in Version Manager.".into(), true);
+            self.push_message("Select a default shadPS5 version in Version Manager.".into(), true);
             return;
         };
         self.start(title.clone(), version.clone(), config);
     }
 
     fn reset_log(&mut self, title: &Title) {
-        self.title.clone_from(&title.name);
+        self.title.clone_from(&title.title_name);
         self.lines.clear();
         self.streams = Default::default();
     }
@@ -185,14 +185,14 @@ impl GameLog {
                             self.push_message("Game exited.".into(), false)
                         }
                         (Ok(status), None) => {
-                            self.push_message(format!("shadPS4 exited with {status}."), true)
+                            self.push_message(format!("shadPS5 exited with {status}."), true)
                         }
                         (Err(error), _) => self.push_message(error, true),
                     }
                 }
                 Err(TryRecvError::Disconnected) => {
                     self.active = None;
-                    self.push_message("The shadPS4 session ended unexpectedly.".into(), true);
+                    self.push_message("The shadPS5 session ended unexpectedly.".into(), true);
                 }
                 Err(TryRecvError::Empty) => break,
             }

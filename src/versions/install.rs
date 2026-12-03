@@ -59,10 +59,10 @@ impl PreparedInstall {
         let directory = directory
             .canonicalize()
             .map_err(|error| format!("Could not open the versions directory: {error}"))?;
-        let path = directory.join(format!("shadps4-{tag}"));
+        let path = directory.join(format!("shadps5-{tag}"));
         destination_exists(&path)?;
         let staging = tempfile::Builder::new()
-            .prefix(".shadps4-install-")
+            .prefix(".shadps5-install-")
             .tempdir_in(&directory)
             .map_err(|error| format!("Could not prepare the installation: {error}"))?;
         let mut archive = tempfile::tempfile_in(staging.path())
@@ -198,9 +198,9 @@ async fn download_release(
     let url = &asset.browser_download_url;
     if url.scheme() != "https"
         || url.host_str() != Some("github.com")
-        || !url.path().starts_with("/shadps4-emu/shadPS4/releases/download/")
+        || !url.path().starts_with("/shadps5-emu/shadPS5/releases/download/")
     {
-        return Err("The archive URL does not belong to the shadPS4 release repository.".into());
+        return Err("The archive URL does not belong to the shadPS5 release repository.".into());
     }
     progress(InstallProgress::Downloading {
         received: 0,
@@ -253,10 +253,10 @@ async fn download_release(
 
 fn platform_asset(assets: &[Asset]) -> Result<&Asset, String> {
     let prefixes: &[&str] = match (std::env::consts::OS, std::env::consts::ARCH) {
-        ("linux", "x86_64") => &["shadps4-linux-sdl-", "shadps4-ubuntu64-", "shadps4-linux-"],
-        ("windows", "x86_64") => &["shadps4-win64-sdl-", "shadps4-win64-"],
-        ("macos", "aarch64") => &["shadps4-macos-sdl-", "shadps4-macos-"],
-        _ => return Err("No shadPS4 build is available for this operating system and architecture.".into()),
+        ("linux", "x86_64") => &["shadps5-linux-sdl-", "shadps5-ubuntu64-", "shadps5-linux-"],
+        ("windows", "x86_64") => &["shadps5-win64-sdl-", "shadps5-win64-"],
+        ("macos", "aarch64") => &["shadps5-macos-sdl-", "shadps5-macos-"],
+        _ => return Err("No shadPS5 build is available for this operating system and architecture.".into()),
     };
     prefixes
         .iter()
@@ -266,7 +266,7 @@ fn platform_asset(assets: &[Asset]) -> Result<&Asset, String> {
                 name.starts_with(prefix) && name.ends_with(".zip")
             })
         })
-        .ok_or_else(|| "This release has no shadPS4 archive for this platform.".into())
+        .ok_or_else(|| "This release has no shadPS5 archive for this platform.".into())
 }
 
 fn extract_build(mut file: File, directory: &Path) -> Result<(), String> {
@@ -308,7 +308,7 @@ fn extract_build(mut file: File, directory: &Path) -> Result<(), String> {
             }
         }
     }
-    let binary = binary.ok_or("The release archive does not contain a shadPS4 executable.")?;
+    let binary = binary.ok_or("The release archive does not contain a shadPS5 executable.")?;
     archive
         .extract_with_options(
             directory,
@@ -317,7 +317,7 @@ fn extract_build(mut file: File, directory: &Path) -> Result<(), String> {
         .map_err(|error| format!("Could not extract the release archive: {error}"))?;
     let binary_path = directory.join(binary);
     if !binary_path.is_file() {
-        return Err("The extracted shadPS4 executable is missing.".into());
+        return Err("The extracted shadPS5 executable is missing.".into());
     }
     #[cfg(unix)]
     {
@@ -328,17 +328,17 @@ fn extract_build(mut file: File, directory: &Path) -> Result<(), String> {
             .permissions();
         permissions.set_mode(permissions.mode() | 0o111);
         fs::set_permissions(binary_path, permissions)
-            .map_err(|error| format!("Could not make the shadPS4 build executable: {error}"))?;
+            .map_err(|error| format!("Could not make the shadPS5 build executable: {error}"))?;
     }
     Ok(())
 }
 
 pub fn is_emulator(name: &str) -> bool {
     if cfg!(windows) {
-        name.eq_ignore_ascii_case("shadps4.exe")
+        name.eq_ignore_ascii_case("shadps5.exe")
     } else {
-        name.eq_ignore_ascii_case("shadps4")
-            || name.eq_ignore_ascii_case("shadps4-sdl.appimage")
-            || name.eq_ignore_ascii_case("shadps4-qt.appimage")
+        name.eq_ignore_ascii_case("shadps5")
+            || name.eq_ignore_ascii_case("shadps5-sdl.appimage")
+            || name.eq_ignore_ascii_case("shadps5-qt.appimage")
     }
 }

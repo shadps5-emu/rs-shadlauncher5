@@ -50,7 +50,7 @@ pub fn launch(version: InstalledVersion, title: Title, config: LaunchConfig) -> 
     let (requests, incoming) = mpsc::channel();
     let protocol = requests.clone();
     thread::Builder::new()
-        .name("shadps4-session".into())
+        .name("shadps5-session".into())
         .spawn(move || {
             let result = crate::config::storage::user_directory()
                 .map_err(|error| error.to_string())
@@ -81,7 +81,7 @@ fn run(
         return Err(format!("Game executable is missing: {}", eboot.display()));
     }
 
-    // shadPS4 resolves both config.json and custom_configs from the portable user directory.
+    // shadPS5 resolves both config.json and custom_configs from the portable user directory.
     let work_dir = user_dir.parent().ok_or("The user directory has no parent.")?;
     let config_flag = match config {
         LaunchConfig::PerGame => None,
@@ -93,7 +93,7 @@ fn run(
         let mut command = Command::new(&executable);
         command
             .current_dir(work_dir)
-            .env("SHADPS4_ENABLE_IPC", "true")
+            .env("SHADPS5_ENABLE_IPC", "true")
             .args(config_flag)
             .args(&args)
             .stdin(Stdio::piped())
@@ -136,7 +136,7 @@ fn supervise(
     loop {
         if let Some(status) = child
             .try_wait()
-            .map_err(|error| format!("Could not wait for shadPS4: {error}"))?
+            .map_err(|error| format!("Could not wait for shadPS5: {error}"))?
         {
             return Ok((status, relaunch));
         }
@@ -147,12 +147,12 @@ fn supervise(
                     return child
                         .wait()
                         .map(|status| (status, relaunch))
-                        .map_err(|error| format!("Could not wait for shadPS4: {error}"));
+                        .map_err(|error| format!("Could not wait for shadPS5: {error}"));
                 }
                 Err(error) => {
                     let _ = sender.send(Event::ControlFailed {
                         control: Control::Stop,
-                        error: format!("Could not stop shadPS4: {error}"),
+                        error: format!("Could not stop shadPS5: {error}"),
                     });
                 }
             }
@@ -165,7 +165,7 @@ fn supervise(
                 }
                 Err(error) => {
                     let _ = sender.send(Event::Output {
-                        text: format!("Could not start the shadPS4 session: {error}"),
+                        text: format!("Could not start the shadPS5 session: {error}"),
                         stderr: true,
                     });
                     stop_deadline = Some(Instant::now());
@@ -181,7 +181,7 @@ fn supervise(
                 stop_deadline = Some(Instant::now() + grace);
             }
             Ok(Request::Relaunch(args)) if stop_deadline.is_none() => {
-                // A game can ask shadPS4 to relaunch with a different guest executable.
+                // A game can ask shadPS5 to relaunch with a different guest executable.
                 let _ = sender.send(Event::ControlsReady(false));
                 relaunch = Some(args);
                 let _ = stdin.write_all(b"STOP\n");
@@ -197,7 +197,7 @@ fn supervise(
                 if let Err(error) = stdin.write_all(command) {
                     let _ = sender.send(Event::ControlFailed {
                         control,
-                        error: format!("Could not control shadPS4: {error}"),
+                        error: format!("Could not control shadPS5: {error}"),
                     });
                 }
             }
@@ -223,7 +223,7 @@ fn read_output(stream: impl Read, protocol: Option<&Sender<Request>>, sender: &S
                 .to_owned(),
             Err(error) => {
                 let _ = sender.send(Event::Output {
-                    text: format!("Could not read shadPS4 output: {error}"),
+                    text: format!("Could not read shadPS5 output: {error}"),
                     stderr: true,
                 });
                 break;

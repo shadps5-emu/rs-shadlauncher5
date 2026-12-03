@@ -21,7 +21,7 @@ impl ExperimentalWindow {
                 ui.checkbox(&mut config.gpu.readback_linear_images_enabled, "Enable Readback Linear Images");
                 ui.checkbox(&mut config.gpu.direct_memory_access_enabled, "Enable Direct Memory Access");
                 ui.checkbox(&mut config.general.dev_kit_mode, "Enable DevKit Console Mode");
-                ui.checkbox(&mut config.general.neo_mode, "Enable PS4 Pro");
+                ui.checkbox(&mut config.general.neo_mode, "Enable PS5 Pro");
                 ui.checkbox(&mut config.general.neo_mode, "Enable Shader Cache");
             });
             columns[1].group(|ui| {

@@ -160,7 +160,7 @@ impl SettingsWindow {
                                                     .loaded_titles
                                                     .loaded_titles
                                                     .iter_mut()
-                                                    .find(|loaded| &loaded.title.serial == serial)
+                                                    .find(|loaded| &loaded.title.title_id == serial)
                                                 {
                                                     loaded.has_custom_config = true;
                                                 }
@@ -196,7 +196,7 @@ impl SettingsWindow {
                                                     .loaded_titles
                                                     .loaded_titles
                                                     .iter_mut()
-                                                    .find(|loaded| &loaded.title.serial == serial)
+                                                    .find(|loaded| &loaded.title.title_id == serial)
                                                 {
                                                     loaded.has_custom_config = true;
                                                 }
