@@ -1,14 +1,28 @@
 use crate::app::State;
 use crate::config::emulator::Config;
 use crate::config::launcher::Launcher;
+use debug::DebugWindow;
 use eframe::egui;
+use experimental::ExperimentalWindow;
 use frontend::FrontendWindow;
+use general::GeneralWindow;
+use graphics::GraphicsWindow;
+use input::InputWindow;
 use log::LogWindow;
+use network::NetworkWindow;
 use paths::PathsWindow;
+use user::UserWindow;
 
+pub mod debug;
+pub mod experimental;
 pub mod frontend;
+pub mod general;
+pub mod graphics;
+pub mod input;
 pub mod log;
+pub mod network;
 pub mod paths;
+pub mod user;
 
 pub struct SettingsWindow {
     pub open: bool,
@@ -16,9 +30,16 @@ pub struct SettingsWindow {
     custom_serial: Option<String>,
     save_error: Option<String>,
     selected_tab: String,
+    general_window: GeneralWindow,
     frontend_window: FrontendWindow,
+    graphics_window: GraphicsWindow,
+    user_window: UserWindow,
+    input_window: InputWindow,
     paths_window: PathsWindow,
     log_window: LogWindow,
+    debug_window: DebugWindow,
+    network_window: NetworkWindow,
+    experimental_window: ExperimentalWindow,
 }
 
 impl Default for SettingsWindow {
@@ -26,6 +47,9 @@ impl Default for SettingsWindow {
         let config = Config::default();
         let frontend = Launcher::default();
         let selected_tab = frontend.home_tab.clone();
+        let general_window = GeneralWindow::new(config.audio.audio_backend);
+        let graphics_window = GraphicsWindow::new();
+        let input_window = InputWindow::new();
         Self {
             open: false,
             draft: State {
@@ -36,9 +60,16 @@ impl Default for SettingsWindow {
             custom_serial: None,
             save_error: None,
             selected_tab,
+            general_window,
             frontend_window: FrontendWindow::default(),
+            graphics_window,
+            user_window: UserWindow::default(),
+            input_window: input_window.expect("REASON"),
             paths_window: PathsWindow::default(),
             log_window: LogWindow::default(),
+            debug_window: DebugWindow::default(),
+            network_window: NetworkWindow::default(),
+            experimental_window: ExperimentalWindow::default(),
         }
     }
 }
@@ -50,10 +81,12 @@ impl SettingsWindow {
         self.draft.config = state.config.clone();
         self.draft.launcher = state.launcher.clone();
         self.selected_tab = state.launcher.home_tab.clone();
+        self.general_window = GeneralWindow::new(state.config.audio.audio_backend);
     }
 
     pub fn begin_custom_edit(&mut self, serial: &str, launcher: &Launcher, config: Config) {
         self.save_error = None;
+        self.general_window = GeneralWindow::new(config.audio.audio_backend);
         self.draft.config = config;
         self.draft.launcher = launcher.clone();
         self.custom_serial = Some(serial.to_owned());
@@ -266,9 +299,16 @@ impl SettingsWindow {
                         });
                         ui.separator();
                         match self.selected_tab.as_str() {
+                            "General" => self.general_window.show(ui, &mut self.draft.config),
                             "Frontend" => self.frontend_window.show(ui, &mut self.draft),
+                            "Graphics" => self.graphics_window.show(ui, &mut self.draft.config),
+                            "User" => self.user_window.show(ui, &mut self.draft.config),
+                            "Input" => self.input_window.show(ui, &mut self.draft.config),
+                            "Network" => self.network_window.show(ui, &mut self.draft.config),
                             "Paths" => self.paths_window.show(ui, &mut self.draft.config),
                             "Log" => self.log_window.show(ui, &mut self.draft.config),
+                            "Debug" => self.debug_window.show(ui, &mut self.draft.config),
+                            "Experimental" => self.experimental_window.show(ui, &mut self.draft.config),
                             _ => {}
                         }
                     });

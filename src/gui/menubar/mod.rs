@@ -22,6 +22,7 @@ pub struct MenuBar {
     settings: Settings,
     controllers: Controllers,
     manage: Manage,
+    utilities: Utilities,
     view: View,
     help: Help,
 }
@@ -34,7 +35,7 @@ impl MenuBar {
                 self.settings.show(ui, state);
                 self.controllers.show(ui);
                 self.manage.show(ui);
-                Utilities::show(ui);
+                self.utilities.show(ui, &mut state.keys);
                 self.view.show(ui);
                 self.help.show(ui);
             });

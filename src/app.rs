@@ -1,4 +1,5 @@
 use crate::config::emulator::Config;
+use crate::config::keys::Keys;
 use crate::config::launcher::Launcher;
 use crate::gui::Gui;
 use crate::launcher::themes::AppTheme;
@@ -20,6 +21,7 @@ pub struct State {
     pub compatibility: Updater,
     pub config: Config,
     pub launcher: Launcher, // launcher config
+    pub keys: Keys,
     pub loaded_titles: LoadedTitles,
     pub visible_indices: Vec<usize>,
 }
@@ -37,6 +39,7 @@ impl App {
                 compatibility: Updater::default(),
                 config: Config::load(),
                 launcher: Launcher::load(),
+                keys: Keys::load(),
                 loaded_titles: titles,
                 visible_indices,
             },
