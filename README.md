@@ -17,7 +17,6 @@ An egui-based game launcher for the shadPS5 emulator. This launcher helps you ef
 - **ZArchive (.zar) Support** - Coming soon.
 - **Trophy Viewer** - Coming soon.
 - **DLC Viewer** - Coming soon.
-- **SFO Viewer** - Coming soon.
 - **npbind.dat Viewer** - Coming soon.
 - **Cheats & Patches** - Coming soon.
 - **Game Compatibility** - View title compatibility reports, or you can submit one.
