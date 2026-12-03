@@ -7,7 +7,7 @@ SPDX-License-Identifier: GPL-2.0-or-later
   <img src="src/assets/icon.png" alt="rs-shadLauncher4 icon" width="256" height="256">
 </p>
 
-An egui-based game launcher for the shadPS5 emulator. This launcher helps you efficiently manage your PS4 library, and their compatibility statuses according to the [compatibility repo](https://github.com/shadps4-compatibility/shadps4-game-compatibility). You can launch your titles with either default or custom configurations. The launcher is written in Rust, so it's designed to be fast. Your game metadata are stored locally in a sqlite file.
+An egui-based game launcher for the shadPS5 emulator. This launcher helps you efficiently manage your PS5 library, and their compatibility statuses according to the [compatibility repo](https://github.com/shadps5-emu/shadps5-game-compatibility). You can launch your titles with either default or custom configurations. The launcher is written in Rust, so it's designed to be fast. Your game metadata are stored locally in a sqlite file.
 
 ---
 ## Features
@@ -31,7 +31,7 @@ An egui-based game launcher for the shadPS5 emulator. This launcher helps you ef
 - **Metadata Cache** - Coming soon.
 - **Desktop Shortcuts** - Coming soon.
 - **Settings** - General, Frontend, Graphics, User, Input, Network, Paths, Log, Debug, Experimental
-- **Version Manager & Changelog** - Launch your titles with releases, pre-releases or custom shadPS4 forks.
+- **Version Manager & Changelog** - Launch your titles with releases, pre-releases or custom shadPS5 forks.
 - **Update Checker** - You can update the launcher from the launcher.
 - **Logging** - View title log from the launcher, and makes it easy to submit reports
 - **UI Customization** - Choose themes, background title music, background and icon for each title (if applicable), language support coming soon.

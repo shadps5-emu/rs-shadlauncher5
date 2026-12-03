@@ -9,9 +9,9 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 use std::{fs, io};
 
-const OWNER: &str = "shadps4-emu";
-const REPOSITORY: &str = "shadPS4";
-pub const SHADPS4: Repository = Repository {
+const OWNER: &str = "shadps5-emu";
+const REPOSITORY: &str = "shadPS5";
+pub const SHADPS5: Repository = Repository {
     owner: OWNER,
     name: REPOSITORY,
 };
@@ -41,7 +41,7 @@ impl InstalledVersion {
             return Ok(path);
         }
         find_executable(&path)?.ok_or_else(|| {
-            io::Error::new(io::ErrorKind::NotFound, "No shadPS4 executable in the installation")
+            io::Error::new(io::ErrorKind::NotFound, "No shadPS5 executable in the installation")
         })
     }
 }
@@ -82,7 +82,7 @@ impl VersionType {
 }
 
 pub fn version_label(tag: &str) -> &str {
-    let prefix = "Pre-release-shadPS4-";
+    let prefix = "Pre-release-shadPS5-";
     if tag
         .get(..prefix.len())
         .is_some_and(|start| start.eq_ignore_ascii_case(prefix))
@@ -124,8 +124,8 @@ impl Versions {
             let client = github_client()?;
             tokio::time::timeout(Duration::from_secs(30), Self::fetch_tags(&client))
                 .await
-                .map_err(|_| "Fetching shadPS4 releases timed out. Try again.".to_owned())?
-                .map_err(|error| format!("Could not fetch shadPS4 releases: {error}"))
+                .map_err(|_| "Fetching shadPS5 releases timed out. Try again.".to_owned())?
+                .map_err(|error| format!("Could not fetch shadPS5 releases: {error}"))
         })
     }
 

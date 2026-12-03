@@ -38,7 +38,7 @@ impl AboutWindow {
                             ui.label(format!("Version {}", env!("CARGO_PKG_VERSION")));
                             ui.add_space(12.0);
                             ui.add(egui::Label::new(
-                                "A Rust launcher for the shadPS4 PlayStation 4 emulator."
+                                "A Rust launcher for the shadPS5 PlayStation 5 emulator."
                             ).wrap());
                             ui.add_space(8.0);
                             ui.add(egui::Label::new(

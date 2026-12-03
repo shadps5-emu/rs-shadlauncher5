@@ -5,7 +5,7 @@ use eframe::egui;
 use serde::Deserialize;
 use std::{collections::BTreeMap, fs, io::Read, time::Duration};
 
-const RELEASE_ASSET_URL: &str = "https://github.com/shadps4-compatibility/shadps4-game-compatibility/releases/latest/download/compatibility_data.json";
+const RELEASE_ASSET_URL: &str = "https://github.com/shadps5-emu/shadps5-game-compatibility/releases/latest/download/compatibility_data.json";
 
 pub type Reports = BTreeMap<String, Compatibility>;
 

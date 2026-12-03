@@ -3,7 +3,7 @@ use crate::config::launcher::Launcher;
 use crate::gui::windows::changelog;
 use crate::gui::windows::progress::{self, Progress};
 use crate::versions::pre_release::{self, Comparison};
-use crate::versions::{InstallProgress, InstalledVersion, PreparedInstall, SHADPS4, Versions, version_label};
+use crate::versions::{InstallProgress, InstalledVersion, PreparedInstall, SHADPS5, Versions, version_label};
 use eframe::egui;
 use egui_extras::{Column, Size, StripBuilder, TableBuilder};
 use octocrab::models::commits::GithubCommitStatus;
@@ -214,7 +214,7 @@ impl VersionManager {
 
     fn start_pre_release_check(&mut self, ctx: &egui::Context, installed: Option<&InstalledVersion>) {
         let Some(installed) = installed.cloned() else {
-            self.pre_release_result = Some(Err("Choose a default shadPS4 installation first.".into()));
+            self.pre_release_result = Some(Err("Choose a default shadPS5 installation first.".into()));
             return;
         };
         self.pre_release_result = None;
@@ -302,7 +302,7 @@ impl VersionManager {
         let worker_ctx = ctx.clone();
         let worker_tag = tag.clone();
         match std::thread::Builder::new()
-            .name("shadps4-install".into())
+            .name("shadps5-install".into())
             .spawn(move || {
                 let result = PreparedInstall::download(worker_tag, &directory, |progress| {
                     let _ = sender.send(InstallEvent::Progress(progress));
@@ -314,7 +314,7 @@ impl VersionManager {
             Ok(_) => {
                 self.install = Some(InstallJob {
                     progress: Progress {
-                        title: "Installing shadPS4".into(),
+                        title: "Installing shadPS5".into(),
                         fraction: None,
                         message: format!("Preparing {}…", version_label(&tag)),
                     },
@@ -388,7 +388,7 @@ impl VersionManager {
 fn show_pre_release_comparison(ui: &mut egui::Ui, comparison: &Comparison) {
     let message = match comparison.status {
         GithubCommitStatus::Identical => "You’re on the latest pre-release commit.",
-        GithubCommitStatus::Ahead => "A newer shadPS4 pre-release is available.",
+        GithubCommitStatus::Ahead => "A newer shadPS5 pre-release is available.",
         GithubCommitStatus::Behind => "Your installed build is ahead of the latest pre-release.",
         GithubCommitStatus::Diverged => "The installed build and pre-release have diverged.",
         _ => "GitHub returned an unknown comparison status.",
@@ -404,7 +404,7 @@ fn show_pre_release_comparison(ui: &mut egui::Ui, comparison: &Comparison) {
             ("Latest pre-release", &comparison.latest),
         ] {
             ui.label(label);
-            changelog::commit_link(ui, SHADPS4, sha);
+            changelog::commit_link(ui, SHADPS5, sha);
             ui.end_row();
         }
     });
@@ -414,7 +414,7 @@ fn show_pre_release_comparison(ui: &mut egui::Ui, comparison: &Comparison) {
 
     ui.separator();
     ui.strong("Merged pull requests");
-    changelog::show_table(ui, SHADPS4, comparison.pull_requests.as_deref());
+    changelog::show_table(ui, SHADPS5, comparison.pull_requests.as_deref());
 }
 
 impl InstallJob {

@@ -237,8 +237,8 @@ impl Default for General {
             psn_signed_in: false,
             redzone_patches: false,
             shad_net_enabled: false,
-            shadnet_server: String::from("srv.shadps4.net:31313"),
-            shadnet_webapi_server: String::from("http://srv.shadps4.net:31315"),
+            shadnet_server: String::from("srv.shadps5.net:31313"),
+            shadnet_webapi_server: String::from("http://srv.shadps5.net:31315"),
             show_fps_counter: false,
             show_splash: false,
             signaling_info: String::new(),
@@ -351,8 +351,8 @@ impl Default for Network {
             enable_upnp: true,
             p2p_port: 3658,
             shad_net_enabled: false,
-            shadnet_server: String::from("srv.shadps4.net:31313"),
-            shadnet_webapi_server: String::from("http://srv.shadps4.net:31315"),
+            shadnet_server: String::from("srv.shadps5.net:31313"),
+            shadnet_webapi_server: String::from("http://srv.shadps5.net:31315"),
             signaling_info: String::new(),
         }
     }

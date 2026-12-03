@@ -31,9 +31,9 @@ impl Default for Users {
                 user_color: index + 1,
                 user_id: 1000 + u32::from(index),
                 user_name: if index == 0 {
-                    "shadps4".to_owned()
+                    "shadps5".to_owned()
                 } else {
-                    format!("shadps4-{index}")
+                    format!("shadps5-{index}")
                 },
                 ..User::default()
             })
@@ -61,7 +61,7 @@ impl Default for User {
             shadnet_token: String::new(),
             user_color: 1,
             user_id: 1000,
-            user_name: String::from("shadps4"),
+            user_name: String::from("shadps5"),
         }
     }
 }

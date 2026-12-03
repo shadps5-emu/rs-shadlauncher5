@@ -87,7 +87,7 @@ impl PathsWindow {
                     });
                 });
             });
-            columns[1].label(egui::RichText::new("PS4 Sysmodules Path").strong());
+            columns[1].label(egui::RichText::new("PS5 Sysmodules Path").strong());
             columns[1].group(|ui| {
                 ui.horizontal(|ui| {
                     let mut path = config.general.sys_modules_dir.to_string_lossy().into_owned();
@@ -106,7 +106,7 @@ impl PathsWindow {
                     });
                 });
             });
-            columns[1].label(egui::RichText::new("PS4 Fonts Path").strong());
+            columns[1].label(egui::RichText::new("PS5 Fonts Path").strong());
             columns[1].group(|ui| {
                 ui.horizontal(|ui| {
                     let mut path = config.general.font_dir.to_string_lossy().into_owned();

@@ -85,7 +85,7 @@ impl TitleUpdatesWindow {
         }
         self.total = titles.len();
         if self.total == 0 {
-            self.error = Some("No loaded PS4 titles.");
+            self.error = Some("No loaded PS5 titles.");
             return;
         }
 
